@@ -41,7 +41,7 @@ from javmem.entities import MERGE, Proposal, entity_info
 from javmem.intake import intake_lock
 from javmem.ledger import open_ledger, transaction
 from javmem.pipeline.batch import load_queued
-from javmem.pipeline.extract import PROMPTS
+from javmem.pipeline.extract import PROMPT_FILE_PREFIX, PROMPTS, known_prompt, prompt_from_env
 from javmem.pipeline.merge import entity_id_of, group_key, load_owner_names, merge_key, name_key, relation_identity
 from javmem.pipeline.recheck import RECHECK_PROMPT_VERSION, apply_rechecks
 from javmem.pipeline import correct, precheck
@@ -372,7 +372,15 @@ def _written_by(conn: sqlite3.Connection, windows: Collection[str]) -> _Written:
         raise MergeError("要重写的窗口是用不同的抽取、核法写的：先整本重建再合并")
     extracted_by, checked = found.pop()
     prompt, _, cache_name = str(extracted_by).partition(" ")
-    if prompt not in PROMPTS or not cache_name:  # 照当初的提示词版本算键（J4.2 起版本用配置选）
+    if prompt.startswith(PROMPT_FILE_PREFIX) and not known_prompt(prompt):  # 包外面的提示词抽的（D243 ②）：照现在配的文件读一遍
+        try:
+            prompt_from_env()
+        except ConfigError:
+            pass
+        if not known_prompt(prompt):
+            raise MergeError(f"要重写的窗口是包外面的提示词 {prompt} 抽的：JAVMEM_L3_PROMPT_FILE 要配上当初那个文件（一个字不差）"
+                             "再合并，或者先整本重建")
+    if not known_prompt(prompt) or not cache_name:  # 照当初的提示词版本算键（J4.2 起版本用配置选）
         raise MergeError(f"要重写的窗口是认不得的提示词版本抽的（认得的：{'、'.join(PROMPTS)}）：先整本重建再合并")
     try:  # 配了判断 C 的，核的方式后面还跟着 C 的设置（reljudge.checked_by），开了进图前检查的再跟着 f1 的：照原样重做
         rules, judge, facts = precheck.split_checked_by(str(checked))

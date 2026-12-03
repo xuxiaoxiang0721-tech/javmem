@@ -101,9 +101,12 @@ class WithdrawReport:
     soft_deleted: int = 0  # 软变化判定的 soft.db 里带着撤回句子的判定删了几条（U3）
     copies_elsewhere: list[str] = field(default_factory=list)  # 别的包里一字不差、或者带着它的句子，没动
     problems: list[str] = field(default_factory=list)  # 没做成的小事：比如归档读不了，没找复述
+    # 问答日志里删了几行（D243 ③）；这个数据目录没有问答日志（没配、也没记过一笔）的是 None，报告里也不写这一栏
+    query_log_deleted: int | None = None
+    query_log_problems: list[str] = field(default_factory=list)  # 没清成的问答日志（哪一本、为什么）；没有的不写这一栏
 
     def to_dict(self) -> dict[str, object]:
-        return asdict(self)
+        return _without_unset(asdict(self))
 
 
 @dataclass
@@ -121,9 +124,20 @@ class PurgeReport:
     already: bool = False  # 早就彻底删除过了
     requeued: list[str] = field(default_factory=list)  # 标注里用了删掉的版本里学来的名字的别的包，改回 queued（预处理 B）
     incomplete: list[str] = field(default_factory=list)  # 没整理完的库（有查询正读着），删掉的内容可能还在空页、日志里
+    query_log_deleted: int | None = None  # 同 WithdrawReport
+    query_log_problems: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, object]:
-        return asdict(self)
+        return _without_unset(asdict(self))
+
+
+def _without_unset(found: dict[str, object]) -> dict[str, object]:
+    """没有问答日志的数据目录，报告里不写 query_log_deleted、query_log_problems：和以前一字不差。"""
+    if found.get("query_log_deleted") is None:
+        found.pop("query_log_deleted", None)
+    if not found.get("query_log_problems"):
+        found.pop("query_log_problems", None)
+    return found
 
 
 @dataclass
@@ -197,10 +211,13 @@ def withdraw(
                 _apply(conn, settings, plan, now, report)
             _forget_in_store(conn, store, report, now)
             _clean_soft(conn, settings, report)
+            log_targets = _log_targets(conn)
             report.facts_after, report.claims_after = _count(conn, "facts"), _count(conn, "fact_claims")
         finally:
             conn.close()
         report.vectors_deleted = _clean_vectors(settings, vectors_dir)
+        # 问答日志最后清（D243 修补）：清不成只记下来，前面账本、结果库、向量这几步不受它连累
+        report.query_log_deleted, report.query_log_problems = _clean_query_log(settings, library_name, *log_targets)
     return report
 
 
@@ -864,6 +881,31 @@ def _clean_soft(conn: sqlite3.Connection, settings: Settings, report: WithdrawRe
             report.soft_deleted += soft.delete_verdicts(doomed)
 
 
+def _log_targets(conn: sqlite3.Connection) -> tuple[set[str], set[str]]:
+    """问答日志照这些清：这个库里撤回了的包（包登记标了撤回的、彻底删除过的）、单条撤回了的句子，全部的（上一次没清成的
+    这一次接着清）。和 qalog._withdrawn_now（拿到日志的锁以后照账本再核的那一步）认的是同一套。发件人撤回了、结果库还没清的
+    信只给结果库用（_withdrawn_in）：信里别的句子不是撤回的内容。"""
+    packets = {row[0] for row in conn.execute("SELECT DISTINCT packet_id FROM packets WHERE withdrawn_at IS NOT NULL")}
+    packets |= {row[0] for row in conn.execute("SELECT packet_id FROM withdrawn_packets")}
+    sentences = {row[0] for row in conn.execute("SELECT sentence_id FROM raw_sentences WHERE withdrawn_at IS NOT NULL")}
+    return packets, sentences
+
+
+def _clean_query_log(settings: Settings, library_name: str, packets: Collection[str],
+                     sentences: Collection[str]) -> tuple[int | None, list[str]]:
+    """撤回、彻底删除：这个数据目录里有过的每一本问答日志（D243 ③；不管这个进程配没配 JAVMEM_QUERY_LOG，照
+    logs/query-log-files.json 记着的）里，这个库的、查回来的东西指着撤回内容的问答整行删掉（javmem.query.qalog.clean_logs）。
+    packets、sentences 是这个库里全部撤回了的包和句子（上一次没清成的这一次接着清）。回 (删了几行, 没清成的)：没有问答日志的
+    数据目录回 (None, [])。出了想不到的错也只记一句，不往外抛：账本那一半已经提交了，别的几步要照常做完。"""
+    from javmem.query import qalog
+
+    try:
+        cleaned = qalog.clean_logs(settings, library_name, packets, sentences)
+    except Exception as error:  # noqa: BLE001 - 清日志出错不能让撤回停在半路（审阅 ②③ 第 2 条）
+        return 0, [f"问答日志没清成（{type(error).__name__}）：再撤回一次（不写目标也行）接着清"]
+    return cleaned.deleted, cleaned.problems
+
+
 def _open_soft(settings: Settings) -> object | None:
     """彻底删除：先拿住 soft.db 的锁（没有 soft.db 的回 None）。判定正在跑的，什么都不删，抛 WithdrawError：
     原文删掉以后就比不出来哪几道题带着它了。"""
@@ -1280,6 +1322,7 @@ def purge(
                 report.incomplete.append("L3 结果库")
             if soft is not None and not soft.scrub():  # 删过的判定不留在空页、日志里
                 report.incomplete.append("soft.db")
+            log_targets = _log_targets(conn)
         finally:
             if soft is not None:
                 soft.close()
@@ -1288,6 +1331,7 @@ def purge(
             report.vectors_deleted = _clean_vectors(settings, vectors_dir, vacuum=True)
         except _Incomplete as error:
             report.incomplete.append(str(error))
+        report.query_log_deleted, report.query_log_problems = _clean_query_log(settings, library_name, *log_targets)
     return report
 
 

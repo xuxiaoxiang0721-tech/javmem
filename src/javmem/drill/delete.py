@@ -33,9 +33,11 @@
 | 向量 | 不再用的文字在向量缓存里 0；删了的事实的向量 0；还在的关系的向量一条不少 | 同左 |
 | 主图（接了图的） | `javmem graph check` 两边对得上；只出自它的编号在图里 0；全文索引按样本句、名字查 0 | 只报不判：社区版磁盘上可能还留着 |
 | 体检库（跑过支线的） | 支线库里这一组的原文行 0，组要么删了、要么记了待清（演练不连体检库：拷贝的支线库记着原来那份的标记） | 同左 |
+| 问答日志（用过的，D244 ③） | 查回来的东西指着它的行 0（`logs/query-log-files.json` 记着的，加上 `logs/` 底下开头是问答日志样子的）；问话里碰上它的名字、样本句的行单列出来，不算没过（问话是问的人写的，撤回不删） | 同左 |
 | 逐字节搜 | SQLite 按表里的字判：样本句、名字只许在这个库的原文层（包登记、原文句和它们的全文索引）；别的文件只许在它的归档里。空页、日志里还剩的照实列出来，不算没过（彻底删除时整理掉） | 每个文件逐字节都是 0（账本、结果库、向量、soft.db、side.db、日志、跳过的副本）；只剩指纹和包号 |
 
-收件目录、`failed/` 里碰上的单列出来，不算没过（打包方重发的下次收件跳过、再 purge 删；`failed/` 照现在的规矩不删）。
+收件目录、`failed/`、问答日志的问话里碰上的单列出来，不算没过（打包方重发的下次收件跳过、再 purge 删；`failed/` 照现在的
+规矩不删；问答日志里指着它的行由“问答日志”那一层判）。演练自己问的不记进问答日志：拷贝里的日志只核不加。
 逐字节搜不出来的：全文索引是拆开存的，靠彻底删除时那一遍合并索引、逐层数句子。
 """
 
@@ -49,7 +51,7 @@ import sqlite3
 import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -87,9 +89,9 @@ RESULT_FILE = "drill-delete.json"
 LOG_FILE = "commands.log"
 PICKS = ("most", "random", "month")
 GRAPH_MODES = ("given", "managed")
-LAYERS = ("query", "raw", "ledger", "store", "vectors", "graph", "side", "bytes")
+LAYERS = ("query", "raw", "ledger", "store", "vectors", "graph", "side", "query_log", "bytes")
 LAYER_NAMES = {"query": "查询接口", "raw": "原文层", "ledger": "账本", "store": "结果库", "vectors": "向量", "graph": "主图",
-               "side": "体检库", "bytes": "逐字节搜"}
+               "side": "体检库", "query_log": "问答日志", "bytes": "逐字节搜"}
 STAGE_NAMES = {"withdraw": "撤回以后", "purge": "彻底删除以后"}
 # 撤回以后（还没彻底删除）样本句、名字还许在的表：这个库的原文层（包登记、原文句，加上它们的全文索引的影子表）
 RAW_TABLES = frozenset({"packets", "raw_sentences"})
@@ -620,9 +622,10 @@ def _leaks(text: str, before: Before) -> dict[str, int]:
 
 def probe_queries(before: Before, settings: Settings, *, today: date) -> dict[str, Any]:
     """拿样本句、名字、它碰到的实体问一遍五个工具（看得到全部的身份）。回 {calls, skipped, errors, leaks, by_tool}：
-    leaks 是回来的结果里这个包的出处、样本句、名字一共几处。"""
+    leaks 是回来的结果里这个包的出处、样本句、名字一共几处。演练自己问的不记进问答日志（D244 ③）：拷贝里的日志只核不加。"""
     from javmem.query.tools import RELATION_TYPES, call_tool
 
+    settings = replace(settings, query_log=None)
     asks: list[tuple[str, dict[str, object]]] = []
     for sentence in before.sentences:
         asks.append(("raw_search", {"query": "".join(sentence.split())[:40], "limit": 20}))
@@ -854,6 +857,8 @@ LABELS = {
     "tables": "别的表里", "other_files": "别的文件里", "own_archive": "它的归档里", "sqlite_bytes": "SQLite 文件逐字节",
     "inbox": "收件目录", "failed": "failed/", "text_index_out_of_step": "全文索引和原文表对不上",
     "deleted_relations": "删掉的关系", "deleted_relation_vectors_cached": "删掉的关系的向量还在缓存里",
+    "logs": "几本", "rows": "一共几行", "rows_pointing": "查回来的东西指着它的行", "rows_asking": "问话里碰上它的名字、样本句的行",
+    "query_log": "问答日志里（问话）",
 }
 
 
@@ -1082,9 +1087,47 @@ def _side_layer(plan: Plan, before: Before) -> Layer:
     return layer
 
 
-def _classify(rel: str, before: Before) -> str:
+def query_logs(data: Path, settings: Settings) -> list[str]:
+    """拷贝里的问答日志（相对数据目录，D244 ③）：`logs/query-log-files.json` 记着的，加上 `logs/` 底下开头是问答日志样子的
+    `.jsonl`（没记着的撤回清不到，这一层要看得出来）。"""
+    from javmem.query import qalog
+
+    found, _ = qalog.log_files(settings)  # 和撤回清的是同一套（D243 修补：那一笔记着的，加上 logs/ 底下照样子找到的）
+    return sorted({rel for rel in found if (data / rel).is_file()})
+
+
+def _query_log_layer(plan: Plan, before: Before, logs: Sequence[str]) -> Layer:
+    """问答日志（D244 ③，定了撤回只删查回来的东西指着撤回内容的行）：这些行要是 0；问话里碰上只有它说过的名字、
+    样本句的单列出来，不算没过（问话是问的人写的，撤回不删）。"""
+    from javmem.query import qalog
+
+    layer = Layer()
+    if not logs:
+        layer.skipped = "这个数据目录没有问答日志"
+        return layer
+    words = [needle.data for needle in needles_of("sentence", before.sentences) + needles_of("name", _byte_names(before.names))]
+    rows = pointing = asking = 0
+    for rel in logs:
+        with (plan.data / rel).open("rb") as handle:
+            for raw in handle:
+                rows += 1
+                if qalog.points_at(raw, plan.library, {before.packet}):
+                    pointing += 1
+                elif any(word in raw for word in words):
+                    asking += 1
+    layer.counts.update(logs=len(logs), rows=rows)
+    _bad(layer, "rows_pointing", pointing)
+    layer.counts["rows_asking"] = asking
+    if asking:
+        layer.notes.append(f"问话里碰上它的名字、样本句的 {asking} 行（问话是问的人写的，撤回不删：单列出来，不算没过）")
+    return layer
+
+
+def _classify(rel: str, before: Before, logs: Sequence[str] = ()) -> str:
     if rel in before.archives:
         return "own_archive"
+    if rel in logs:
+        return "query_log"
     head = rel.split("/", 1)[0]
     if head in ("inbox", "inbox-test"):
         return "inbox"
@@ -1094,13 +1137,13 @@ def _classify(rel: str, before: Before) -> str:
 
 
 def _bytes_layer(plan: Plan, before: Before, stage: str, files: Mapping[str, Counter[Needle]],
-                 tables: Mapping[str, Mapping[str, Counter[Needle]]]) -> Layer:
+                 tables: Mapping[str, Mapping[str, Counter[Needle]]], logs: Sequence[str] = ()) -> Layer:
     layer = Layer()
     ledger_rel = f"ledger/{plan.library}.db"
     sqlite_files = {rel for rel in files if _is_db(plan.data / rel)}
     by_kind: Counter[str] = Counter()
     for rel, counts in files.items():
-        kind = "sqlite" if rel in sqlite_files else _classify(rel, before)
+        kind = "sqlite" if rel in sqlite_files else _classify(rel, before, logs)
         by_kind[kind] += sum(counts.values())
     table_hits: Counter[str] = Counter()
     for db, found in tables.items():
@@ -1117,7 +1160,7 @@ def _bytes_layer(plan: Plan, before: Before, stage: str, files: Mapping[str, Cou
     _bad(layer, "other_files", by_kind["other"])
     if by_kind["other"]:
         layer.counts["other_files_by_name"] = {rel: sum(counts.values()) for rel, counts in sorted(files.items())
-                                               if rel not in sqlite_files and _classify(rel, before) == "other"}
+                                               if rel not in sqlite_files and _classify(rel, before, logs) == "other"}
     if stage == "withdraw":
         layer.counts["own_archive"] = by_kind["own_archive"]
         if by_kind["sqlite"]:
@@ -1129,7 +1172,7 @@ def _bytes_layer(plan: Plan, before: Before, stage: str, files: Mapping[str, Cou
         if by_kind["sqlite"]:
             layer.counts["sqlite_bytes_by_file"] = {rel: sum(counts.values()) for rel, counts in sorted(files.items())
                                                     if rel in sqlite_files}
-    for kind, label in (("inbox", "收件目录"), ("failed", "failed/")):
+    for kind, label in (("inbox", "收件目录"), ("failed", "failed/"), ("query_log", "问答日志的问话")):
         if by_kind[kind]:
             layer.counts[kind] = by_kind[kind]
             layer.notes.append(f"{label}里碰上 {by_kind[kind]} 处（单列出来，不算没过）")
@@ -1159,6 +1202,7 @@ def check_stage(plan: Plan, before: Before, settings: Settings, stage: str, *, t
                 refs = {table: counts[ref_needle] for table, counts in scan_tables(path, [ref_needle]).items()}
     with quiet(plan.log):
         asked = probe_queries(before, settings, today=today)
+    logs = query_logs(plan.data, settings)
     layers = {
         "query": _query_layer(before, asked),
         "raw": _raw_layer(plan, before, stage),
@@ -1167,7 +1211,8 @@ def check_stage(plan: Plan, before: Before, settings: Settings, stage: str, *, t
         "vectors": _vectors_layer(plan, before, settings),
         "graph": _graph_layer(plan, before, stage, fake, graph_status),
         "side": _side_layer(plan, before),
-        "bytes": _bytes_layer(plan, before, stage, files, tables),
+        "query_log": _query_log_layer(plan, before, logs),
+        "bytes": _bytes_layer(plan, before, stage, files, tables, logs),
     }
     return layers
 

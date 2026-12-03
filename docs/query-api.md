@@ -1188,7 +1188,7 @@ identities:
 
 敏感标记没有查询参数，调用方没法按标记查，所以敏感内容只走第三种。
 
-每次 `unknown_identity` 和 `forbidden` 都记一条日志：身份、工具、错误码、时间。查询词和结果内容不进日志。
+每次 `unknown_identity` 和 `forbidden` 都记一条日志：身份、工具、错误码、时间。查询词和结果内容不进日志。另有问答日志，默认关，见开发说明。
 
 **例子。** 一个 `domain: [finance]`、`sensitive: [payroll]` 的包里有“工资单”这个词，`desk-bot` 来查。
 

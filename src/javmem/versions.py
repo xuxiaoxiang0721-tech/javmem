@@ -74,8 +74,9 @@ def code_info() -> dict[str, object]:
         try:
             head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, encoding="utf-8",
                                   timeout=30, env=env)
-            dirty = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--", "src"], capture_output=True,
-                                   encoding="utf-8", timeout=30, env=env)
+            # --no-optional-locks（D245）：git status 不顺手改写那个仓库的 .git/index，几个会话同时用 git 时不撞索引的锁
+            dirty = subprocess.run(["git", "--no-optional-locks", "-C", str(root), "status", "--porcelain", "--", "src"],
+                                   capture_output=True, encoding="utf-8", timeout=30, env=env)
         except (OSError, subprocess.SubprocessError):
             return out
         if head.returncode == 0:
@@ -174,16 +175,26 @@ def rules() -> dict[str, str]:
     }
 
 
-def prompts() -> dict[str, str]:
-    """每个提示词的指纹（照现在的文件算）。L3 的每一版都列：抽的时候用哪一版照 JAVMEM_L3_PROMPT（见“模型”）。"""
+def prompts(env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """每个提示词的指纹（照现在的文件算）。L3 的每一版都列：抽的时候用哪一版照 JAVMEM_L3_PROMPT（见“模型”）；
+    配了 JAVMEM_L3_PROMPT_FILE（包外面的文件，D243 ②）的，那一份也列（名字就是 l3-file- 加指纹，写错了的不列，见“模型”）。"""
+    from javmem.config import ConfigError
     from javmem.pipeline import precheck, recheck, reljudge
-    from javmem.pipeline.extract import PROMPTS, prompt_fingerprint
+    from javmem.pipeline.extract import ENV_PROMPT_FILE, PROMPTS, prompt_fingerprint, read_prompt_file
     from javmem.samecheck import JUDGE_PROMPT_VERSION as MERGE_VERSION
     from javmem.samecheck import judge_fingerprint as merge_fingerprint
     from javmem.soft.judge import PROMPT_VERSION as SOFT_VERSION
     from javmem.soft.judge import prompt_fingerprint as soft_fingerprint
 
     out = {f"l3:{version}": prompt_fingerprint(version) for version in sorted(PROMPTS)}
+    named = (os.environ if env is None else env).get(ENV_PROMPT_FILE, "").strip()
+    if named:
+        try:
+            found = read_prompt_file(Path(named))
+        except ConfigError:
+            pass
+        else:
+            out[f"l3:{found.name}"] = found.fingerprint
     out[f"recheck:{recheck.RECHECK_PROMPT_VERSION}"] = recheck.recheck_fingerprint()
     for version in sorted(reljudge.JUDGE_PROMPTS):  # 判断 C 的每一版都列：用哪一版跟着 L3 的提示词（c2 讲了隶属于，D210）
         out[f"judge:{version}"] = reljudge.judge_fingerprint(version)
@@ -492,7 +503,7 @@ def snapshot(
         "packages": packages(),
         "ledger": ledger_info(data),
         "rules": rules(),
-        "prompts": prompts(),
+        "prompts": prompts(env),
         "models": found_models,
         "served": served(dict.fromkeys(all_stores), dict.fromkeys(all_soft), ledger),
         "probes": run_probes(env, _probe_recorder(ledger, tag), embedder, local, say=say) if probe else {"skipped": "--no-probe"},

@@ -14,6 +14,10 @@ write_runs，那一行是 javmem write 写完时记的（WriteTimer、record_wri
 
 备份太久没成功（backup_stale，U2 丙）：读 `logs/backup-status.json`（javmem backup 每一次记一笔），备份过的数据目录才报。
 
+发现了没登记的流（source_pending，新 Bot，D256 第 8 件）：读 `logs/sources-pending.json`（仓库外转包的小帮手记的，
+javmem.newbot），来源登记表里没有的每条报一条，说怎么拟配置（javmem sources add）。没有这个文件不报；来源登记表读不了时
+这一样跟着收件目录那几样一起记 checks_skipped。
+
 模型、版本变了（D205 ⑪）：数据目录那一份基准（`logs/versions-baseline.json`，javmem versions --save 不写文件名存的）在，
 就拿它比结果库每张表最后几行里服务商实际给的模型名（served_model_changed）；探针不跑，读 javmem versions --check 记的一笔
 （`logs/versions-status.json`），上一回查出不一样报 probe_changed，8 天没查报 probe_stale，上一回本机 Qwen 一直有别人在用、
@@ -50,6 +54,7 @@ from javmem.intake import (
     intake_lock,
 )
 from javmem.ledger import open_ledger, transaction
+from javmem.newbot import PENDING_FILE, PendingUnreadable, pending_message, pending_path, read_pending
 from javmem.pipeline.write import LEXICON_RULE, WriteRun, ledger_lexicon
 from javmem.sources import Registry, load_registry
 from javmem.versions import (
@@ -204,6 +209,24 @@ def _inbox_items(library: Library, registry: Registry) -> list[PatrolItem]:
                         source=entry.name,
                     )
                 )
+    return items
+
+
+PENDING_KIND = "source_pending"
+
+
+def _pending_items(settings: Settings, registry: Registry) -> list[PatrolItem]:
+    """发现了没登记的流（新 Bot，D256 第 8 件）：小帮手记在 logs/sources-pending.json（转换配置里还没有规则的流）。来源登记表里
+    没有的每条报一条，说怎么拟配置；登记了、小帮手却还在记的（转换规则还没有）也报（javmem.newbot.pending_message）。
+    是现在的样子：登记好了、小帮手不再记它就不报，不能标。只报编号、名字、数，不抄原文。"""
+    try:
+        entries = read_pending(settings.logs_dir)
+    except PendingUnreadable as error:
+        return [PatrolItem(PENDING_KIND, f"logs/{PENDING_FILE} 读不了（{error}），看不出有没有新 Bot：小帮手下一回会重记")]
+    items: list[PatrolItem] = []
+    for entry in entries:
+        stats = {key: value for key, value in entry.to_dict().items() if key != "stream"}
+        items.append(PatrolItem(PENDING_KIND, pending_message(entry, registry), source=entry.stream, stats=stats or None))
     return items
 
 
@@ -1166,7 +1189,13 @@ def patrol_report(settings: Settings, env: Mapping[str, str] | None = None) -> P
     except ConfigError as error:
         registry = None
         items.append(PatrolItem("sources_unreadable", f"来源登记表有问题：{error}"))
-        skipped.append(_skipped("sources_unreadable", INBOX_KINDS, "来源登记表读不了，收件目录那几样这回没看"))
+        if pending_path(settings.logs_dir).exists():  # 有单子才有“没登记的流”要看
+            skipped.append(_skipped("sources_unreadable", (*INBOX_KINDS, PENDING_KIND),
+                                    "来源登记表读不了，收件目录那几样、没登记的流这回没看"))
+        else:
+            skipped.append(_skipped("sources_unreadable", INBOX_KINDS, "来源登记表读不了，收件目录那几样这回没看"))
+    if registry is not None:
+        items.extend(_pending_items(settings, registry))
     fingerprint: str | None = None
     try:
         fingerprint = load_lexicon(settings.lexicon_file).fingerprint if settings.lexicon_file is not None else None

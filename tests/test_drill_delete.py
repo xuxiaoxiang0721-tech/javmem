@@ -119,12 +119,71 @@ def test_the_drill_passes_on_the_made_up_world_and_never_touches_the_source(
     purge = result["stages"]["purge"]  # type: ignore[index]
     assert purge["raw"]["counts"]["raw_sentences"] == 0 and purge["bytes"]["counts"]["sqlite_bytes"] == 0
     assert result["token_rows"] == {"paid": 0, "local": 0}
+    assert purge["query_log"]["skipped"] == "这个数据目录没有问答日志"  # 没用过问答日志的：那一层不查
     # 结果文件、屏幕上都只有编号和数：样本句、名字一个都不写
     text = (target / "drill-delete.json").read_text(encoding="utf-8") + out + (target / "commands.log").read_text(encoding="utf-8")
     for secret in ("欧阳青", "表姐", "改到 11 月 28 日", "净值是 1.032"):
         assert secret not in text
     # 撤回那一遍：空页里还剩的照实列出来，不算没过
     assert result["stages"]["withdraw"]["bytes"]["counts"]["sqlite_bytes"] > 0  # type: ignore[index]
+
+
+@pytest.fixture
+def mini_with_log(mini: Path, tmp_path: Path) -> tuple[Path, int]:
+    """小世界一拷一份，配上问答日志问五句（D244 ③）：两句查回来的就是 FIRST 那一包的（撤回要清掉）；一句问话里带着只有它说过的
+    名字、参数不对没查（撤回不删）；一句问别的包的；一句被拒的（不记问话）。回 (数据目录, 日志的行数)。"""
+    source = tmp_path / "with-log"
+    shutil.copytree(mini, source)
+    with pytest.MonkeyPatch.context() as patch:
+        for name in [name for name in os.environ if name.startswith("JAVMEM_")]:
+            patch.delenv(name)
+        _env(patch, source, tmp_path / "log-ledger.csv")
+        patch.setenv("JAVMEM_QUERY_LOG", "logs/query-log.jsonl")
+        patch.setenv("JAVMEM_GRAPH_SEARCH", "off")
+        for caller, tool, arguments in (("mini-owner", "entity_card", {"entity": "欧阳青"}),
+                                        ("mini-owner", "memory_search", {"query": "欧阳青是谁"}),
+                                        ("mini-owner", "memory_search", {"query": "欧阳青", "limit": 0}),
+                                        ("mini-owner", "memory_search", {"query": "北渡物流哪天送货"}),
+                                        ("no-such-bot", "entity_card", {"entity": "欧阳青"})):
+            patch.setenv("JAVMEM_CALLER", caller)
+            main(["query", tool, json.dumps(arguments, ensure_ascii=False)])
+    log = source / "logs" / "query-log.jsonl"
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert [row["tool"] for row in rows] == ["entity_card", "memory_search", "memory_search", "memory_search", "entity_card"]
+    assert all(FIRST in json.dumps(row) for row in rows[:2]) and FIRST not in json.dumps(rows[3])
+    return source, len(rows)
+
+
+def test_a_query_log_in_the_data_dir_is_cleaned_and_checked(mini_with_log: tuple[Path, int], tmp_path: Path, drill_env: None,
+                                                            capsys: pytest.CaptureFixture[str]) -> None:
+    """配过问答日志的数据目录（审阅 ②③ 第 1 条：以前演练报“没过”）：拷出来的那一份撤回、彻底删除照样清；问答日志那一层核
+    “查回来的东西指着这个包的行”是 0；问话里碰上只有它说过的名字的单列出来，不算没过；演练自己问的不记进去。"""
+    source, logged = mini_with_log
+    before = _digest(source)
+    code, result, target = _drill(tmp_path, source, "--packet", FIRST, "--purge")
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert result["verdict"] == "过" and _digest(source) == before
+    for stage in ("withdraw", "purge"):
+        layer = result["stages"][stage]["query_log"]  # type: ignore[index]
+        assert layer["bad"] == 0 and layer["counts"]["logs"] == 1
+        assert layer["counts"]["rows_pointing"] == 0 and layer["counts"]["rows_asking"] == 1
+        assert result["stages"][stage]["bytes"]["counts"]["query_log"] > 0  # type: ignore[index]  # 问话里的名字：单列
+        assert result["stages"][stage]["bytes"]["bad"] == 0  # type: ignore[index]
+    copied = target / "data" / "logs" / "query-log.jsonl"
+    assert len(copied.read_bytes().splitlines()) == logged - 2  # 演练自己问的几十问一行没记
+    assert "问答日志：" in out and "欧阳青" not in out
+
+
+def test_rows_left_pointing_at_the_packet_are_caught(mini_with_log: tuple[Path, int], tmp_path: Path, drill_env: None,
+                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    """撤回、彻底删除没清问答日志：问答日志那一层报出来，在那一层。"""
+    from javmem.query import qalog
+
+    monkeypatch.setattr(qalog, "clean_file", lambda *args, **kwargs: 0)
+    code, result, _ = _drill(tmp_path, mini_with_log[0], "--packet", FIRST, "--purge")
+    assert code == 1
+    assert _bad(result, "withdraw")["query_log"] == 2 and _bad(result, "purge")["query_log"] == 2
 
 
 def test_without_purge_the_raw_layer_is_only_marked(mini: Path, tmp_path: Path, drill_env: None) -> None:

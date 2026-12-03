@@ -130,8 +130,10 @@ DEFAULT_WAIT = 300.0
 RETRY_SECONDS = 2.0
 # 恢复时比巡检，这几种不比：disk_low 看的是恢复到的那块盘还剩多少，和备份那时比不了；checks_skipped（这一回没看的那几种，
 # 巡检第 7 样）：备份拿着收件锁跑巡检，对账那几样一定是“没看”的（intake_busy，备份另外补上了），恢复出来的那一份照常看；
-# endpoint_unofficial（巡检报模型、版本变了）：看的是跑巡检的那个进程的环境变量，不在数据目录里，恢复核对可能在另一个环境里跑
-PATROL_NOT_COMPARED = frozenset({"disk_low", "checks_skipped", "endpoint_unofficial"})
+# endpoint_unofficial（巡检报模型、版本变了）：看的是跑巡检的那个进程的环境变量，不在数据目录里，恢复核对可能在另一个环境里跑；
+# source_pending（发现新 Bot）：小帮手写单子（logs/sources-pending.json）不拿收件锁，备份拷完 logs/、跑巡检以前它正好记了、
+# 划了一条的话，清单里的巡检和拷走的单子对不上（它只是提醒，小帮手每一回都会再记）
+PATROL_NOT_COMPARED = frozenset({"disk_low", "checks_skipped", "endpoint_unofficial", "source_pending"})
 EXIT_OK, EXIT_ATTENTION, EXIT_CONFIG, EXIT_BUSY, EXIT_RUNTIME = 0, 1, 2, 3, 5
 _CHUNK = 1 << 20
 
@@ -188,7 +190,9 @@ def _relative(root: Path, path: Path) -> str:
 
 
 def _is_lock(name: str) -> bool:
-    return name in LOCK_NAMES or (name.startswith(".graph-") and name.endswith(".lock"))
+    from javmem.query.qalog import is_lock_name  # 问答日志旁边的锁（D243 修补）
+
+    return name in LOCK_NAMES or (name.startswith(".graph-") and name.endswith(".lock")) or is_lock_name(name)
 
 
 def _size_text(size: float) -> str:
@@ -1088,6 +1092,7 @@ def _withdraw_again(settings: Settings, records_list: Sequence[Mapping[str, obje
             done = withdraw(settings, name, records=records)
             result["withdrawn"] = list(done.packets)
             result["sentences"] = len(done.sentences)
+            report.problems.extend(f"{name} 库撤回以后：{problem}" for problem in done.query_log_problems)  # D243 修补
             whole = sorted({str(item["packet_id"]) for item in records.get("packets") or []
                             if isinstance(item, Mapping) and item.get("purged_at")})
             for packet_id in whole:
@@ -1096,6 +1101,7 @@ def _withdraw_again(settings: Settings, records_list: Sequence[Mapping[str, obje
                     result["purged"].append(packet_id)
                     if outcome.incomplete:
                         report.problems.append(f"{name} 库彻底删除 {packet_id} 以后整理没做完：{'、'.join(outcome.incomplete)}")
+                    report.problems.extend(f"{name} 库彻底删除 {packet_id} 以后：{problem}" for problem in outcome.query_log_problems)
             gone: set[tuple[str, int | None]] = {(packet_id, None) for packet_id in whole}
             for item in records.get("revisions") or []:
                 if not isinstance(item, Mapping) or not isinstance(item.get("revision"), int):
@@ -1116,6 +1122,8 @@ def _withdraw_again(settings: Settings, records_list: Sequence[Mapping[str, obje
                     if outcome.incomplete:
                         report.problems.append(
                             f"{name} 库彻底删除 {packet_id} 第 {revision} 版以后整理没做完：{'、'.join(outcome.incomplete)}")
+                    report.problems.extend(f"{name} 库彻底删除 {packet_id} 第 {revision} 版以后：{problem}"
+                                           for problem in outcome.query_log_problems)
             result["inbox_removed"] = _drop_from_inbox(library, gone)
         except (WithdrawError, ConfigError, LedgerError, sqlite3.Error) as error:
             report.problems.append(f"{name} 库照撤回清单再删一遍没做成（{type(error).__name__}）：{error}")

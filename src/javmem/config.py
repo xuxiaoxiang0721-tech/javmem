@@ -12,7 +12,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone, tzinfo
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ENV_DATA_DIR = "JAVMEM_DATA_DIR"
 ENV_SOURCES_FILE = "JAVMEM_SOURCES_FILE"
@@ -23,6 +23,7 @@ ENV_STALE_HOURS = "JAVMEM_STALE_HOURS"
 ENV_REDACTION_FILE = "JAVMEM_REDACTION_FILE"
 ENV_OWNER_FILE = "JAVMEM_OWNER_FILE"
 ENV_LEXICON_FILE = "JAVMEM_LEXICON_FILE"
+ENV_QUERY_LOG = "JAVMEM_QUERY_LOG"  # D243 ③：问答日志，数据目录里的相对路径；不设就是关（javmem.query.qalog）
 
 PROD = "prod"
 TEST = "test"
@@ -56,6 +57,54 @@ def parse_timezone(value: str) -> tzinfo:
 def _optional_path(env: Mapping[str, str], name: str) -> Path | None:
     value = env.get(name, "").strip()
     return Path(value).resolve() if value else None
+
+
+QUERY_LOG_DIR = "logs"  # 问答日志只放数据目录的 logs/ 底下（D243 修补）
+QUERY_LOG_SUFFIX = ".jsonl"
+_QUERY_LOG_TAKEN = (".merges.jsonl",)  # javmem 自己的 .jsonl：别名表旁边的合并记录（javmem.zh.lexicon）
+_WINDOWS_DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+                              *(f"{name}{digit}" for name in ("COM", "LPT") for digit in "0123456789¹²³")})
+_BAD_PATH_CHARS = frozenset('<>:"|?*') | frozenset(chr(code) for code in range(32))
+
+
+def query_log_relative(text: str) -> str:
+    """问答日志的写法（`JAVMEM_QUERY_LOG`，也给 `logs/query-log-files.json` 记着的那几本用）：数据目录 `logs/` 底下的一个
+    `.jsonl`，相对数据目录写（比如 `logs/query-log.jsonl`；/、\\ 都算分隔，./ 照去掉算）。这些报配置错误：盘符、根目录开头的，
+    带 ..、冒号、控制字符、<>"|?* 的，哪一段是点、空格收尾的（`Windows` 会悄悄去掉），设备名（NUL、CON 这些），
+    不在 `logs/` 底下的、不以 `.jsonl` 结尾的（账本、结果库、被拒的日志、状态文件都不是），javmem 自己的
+    `*.merges.jsonl`（别名表旁边的合并记录）。返回统一成 / 的写法。"""
+    text = text.strip()
+    if PureWindowsPath(text).anchor or PurePosixPath(text).anchor:
+        raise ConfigError(f"{ENV_QUERY_LOG} 写数据目录里的相对路径，比如 logs/query-log.jsonl（不写盘符，不从根目录写）")
+    parts = [part for part in re.split(r"[\\/]", text) if part not in ("", ".")]
+    if any(part == ".." for part in parts):
+        raise ConfigError(f"{ENV_QUERY_LOG} 不能写 ..：问答日志只放数据目录里")
+    if any(char in _BAD_PATH_CHARS for part in parts for char in part):
+        raise ConfigError(f"{ENV_QUERY_LOG} 不能写冒号、控制字符、<>\"|?* 这些字")
+    if any(part.endswith((".", " ")) or part.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_DEVICES for part in parts):
+        raise ConfigError(f"{ENV_QUERY_LOG} 的哪一段不能用点、空格收尾，也不能是 NUL、CON 这类设备名")
+    name = parts[-1] if parts else ""
+    if len(parts) < 2 or parts[0] != QUERY_LOG_DIR or not name.endswith(QUERY_LOG_SUFFIX) or name == QUERY_LOG_SUFFIX:
+        raise ConfigError(f"{ENV_QUERY_LOG} 要写数据目录 logs/ 底下的一个文件（.jsonl），比如 logs/query-log.jsonl"
+                          "（账本、被拒的日志这些 javmem 自己的文件不行）")
+    if name.endswith(_QUERY_LOG_TAKEN):
+        raise ConfigError(f"{ENV_QUERY_LOG} 不能用 *.merges.jsonl 这个名字：那是 javmem 自己的文件（别名表旁边的合并记录）")
+    return "/".join(parts)
+
+
+def _query_log(env: Mapping[str, str], data_dir: Path | None) -> str | None:
+    """JAVMEM_QUERY_LOG：问答日志放数据目录里哪个文件（写法见 query_log_relative）。这样它跟着数据目录走：备份、恢复核对、
+    删除演练拷出来的那一份各是各的。数据目录在仓库里的也拒（日志里有问话，不能进仓库）。没设的是 None（关着）。"""
+    text = env.get(ENV_QUERY_LOG, "").strip()
+    if not text:
+        return None
+    relative = query_log_relative(text)
+    if data_dir is not None:
+        from javmem.scoring.run import inside_repo
+
+        if inside_repo(data_dir / relative):
+            raise ConfigError(f"{ENV_QUERY_LOG} 落在仓库里了（数据目录在仓库里）：问答日志里有问话，数据目录要放仓库外")
+    return relative
 
 
 # 巡检盯着的快慢（巡检加快慢检查，11-16）：越攒越多、攒多了写账会慢的几样，到了这些数就提醒，见开发说明“巡检”
@@ -146,6 +195,7 @@ class Settings:
     lexicon_file: Path | None = None  # J2.14：别名表和词典
     clock: Callable[[], datetime] | None = None  # 测试用，平时是现在
     patrol: PatrolLimits = field(default_factory=PatrolLimits)  # 巡检盯着的快慢到了多少提醒
+    query_log: str | None = None  # D243 ③：问答日志，数据目录里的相对路径（/ 写法）；None 就是关
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -164,9 +214,10 @@ class Settings:
         if not 0 < stale_hours <= MAX_STALE_HOURS:
             raise ConfigError(f"{ENV_STALE_HOURS} 要大于 0，最多 {MAX_STALE_HOURS:.0f}")
         patrol = PatrolLimits.from_env(env)
+        data_dir = _optional_path(env, ENV_DATA_DIR)
 
         return cls(
-            data_dir=_optional_path(env, ENV_DATA_DIR),
+            data_dir=data_dir,
             sources_file=_optional_path(env, ENV_SOURCES_FILE),
             access_file=_optional_path(env, ENV_ACCESS_FILE),
             caller=env.get(ENV_CALLER, "").strip() or None,
@@ -176,6 +227,7 @@ class Settings:
             redaction_file=_optional_path(env, ENV_REDACTION_FILE),
             owner_file=_optional_path(env, ENV_OWNER_FILE),
             lexicon_file=_optional_path(env, ENV_LEXICON_FILE),
+            query_log=_query_log(env, data_dir),
         )
 
     def require_data_dir(self) -> Path:
@@ -201,6 +253,12 @@ class Settings:
     @property
     def logs_dir(self) -> Path:
         return self.require_data_dir() / "logs"
+
+    @property
+    def query_log_file(self) -> Path | None:
+        """问答日志（D243 ③）：数据目录底下 query_log 那个文件；没配的是 None。数据目录换了（恢复出来的、拷出来的那一份）
+        跟着换。"""
+        return None if self.query_log is None else self.require_data_dir() / self.query_log
 
     def now(self) -> datetime:
         current = self.clock() if self.clock is not None else datetime.now(self.timezone)

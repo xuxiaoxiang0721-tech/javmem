@@ -49,29 +49,62 @@ icacls Q:\javmem-data\failed\desk-bot /inheritance:r /grant:r "javmem-svc:(OI)(C
 
 ## 5. 按时要跑的
 
-javmem 自己不注册计划任务。下面这些由部署的人按时跑（Windows 用任务计划程序，Linux 用 cron 或 systemd 的定时器）；跑的那个系统用户要能读到 javmem 的环境变量（密钥放在那个用户的环境变量里，不写进任务的命令行）。
+javmem 带了两条命令：`javmem cycle` 跑一轮（收件、抽取、写账、同步主图，每回封顶），`javmem schedule` 照一份单子（`schedule.yaml`）把它和下面这几样注册成这台电脑的计划任务。注册只在部署的人自己跑 `install --yes` 的那一下，javmem 不会自己去装。
 
-| 多久 | 跑什么 | 做什么 |
-| --- | --- | --- |
-| 打包方投了包以后 | `javmem intake`，再 `javmem extract --library prod`、`javmem write --library prod` | 收件、抽取（调模型，花钱）、写账 |
-| 每天 | `javmem review --remind` | 待确认的数量提醒；建了 30 天还没人管的先关掉 |
-| 每天 | `javmem patrol` | 巡检：太久没收包、待确认太多、磁盘快满、主图落后、备份太久没成功这类，有情况就提醒 |
-| 每天 | `javmem backup --to <暂存目录> --push <推异地的程序>` | 备份（第 9 节） |
-| 每周 | `javmem versions --check --only probes,served,models` | 服务商实际给的模型、探针的回答有没有变 |
-| 每月 | `javmem restore-check`（恢复演练）、`javmem drill delete`（删除演练，在拷贝上做） | 备份恢复得回来、撤回删得干净 |
-| 换提示词、换模型的时候 | `javmem drill poison`（投毒演练）、`javmem regress`（自己的套件） | 夹带指令的包不起作用；分数不降 |
+| 多久 | 跑什么 | 单子里叫 | 做什么 |
+| --- | --- | --- | --- |
+| 打包方投了包以后（比如每天两回） | `javmem cycle --library prod --budget <这一回最多多少 token>` | `round` | （仓库外转包的小帮手、）收件、抽取（调模型，花钱）、写账、同步主图；封顶、到点停下的，剩下的下一回接着抽 |
+| 每天 | `javmem review --library prod --remind` | `remind` | 待确认的数量提醒；建了 30 天还没人管的先关掉 |
+| 每天 | `javmem patrol --json` | `patrol` | 巡检：太久没收包、待确认太多、磁盘快满、主图落后、备份太久没成功这类，有情况就提醒 |
+| 每天 | `javmem backup --to <暂存目录> --push <推异地的程序>` | `backup` | 备份（第 9 节） |
+| 每周 | `javmem versions --check --only probes,served,models` | `versions` | 服务商实际给的模型、探针的回答有没有变（先存过基准，第 7 节） |
+| 登录时 | `javmem graph up --library prod --compose <主图的 compose 文件>` | `graph-up` | 等 Docker 起来、起主图、核一遍是这本账的图（第 8 节） |
+| 每月（人在的时候） | `javmem restore-check`（恢复演练）、`javmem drill delete`（删除演练，在拷贝上做） | 不注册，手动 | 备份恢复得回来、撤回删得干净 |
+| 换提示词、换模型的时候 | `javmem drill poison`（投毒演练）、`javmem regress`（自己的套件） | 不注册，手动 | 夹带指令的包不起作用；分数不降 |
 
-例子（Windows，每天 8:30 的数量提醒）：
+**一轮怎么封顶：** 每回用一个新的记账标签（`cycle-库-日子-时分秒`），`--budget` 就是这一回最多用多少；`--day-budget` 是今天所有一轮一共最多用多少（按时跑的、手动多跑几回的都算，照每一笔记账的时刻算日子）。本机模型、向量服务的调用另记标签，不算进去。一个数据目录用一本 token 账（`JAVMEM_TOKEN_LEDGER` 不设就是这样）：几个数据目录共用一本的，“今天用了多少”会算不准（各自算一遍今天还剩多少，加起来能超每天的封顶），同一秒、同一个库起的两轮，标签也会一样。一轮在调模型当中被强停（注销、关机、到点被停）、崩了、记不上账的，在途的那几次钱照样花了：下一回按它这一回最多能花的，算进它可能还在跑、还在花钱的每一天（跨了零点的，两天都算；宁多不少），说一句“上一回没收尾”，算有要看的。下一回来的时候那一回已经不在跑了（一轮的锁、结果库的锁都空着），就只算到那时候。手动跑 `javmem cycle` 也一样：`--max-minutes` 最多 720、`--before-minutes` 最多 240，和单子一样。抽不完的不用另记：排着队的包、还没结果的窗口下一回接着抽，存过的窗口不再调。同一个库连着 4 回都封顶停下还欠着，算有要看的，会说清是哪个数太紧（每回的封顶、每天的封顶，还是每回的时间）。模型那边连着出错停下的报 4；这一回调了却没抽成的窗口（拒答、格式错这类）、收件拒收的包，算有要看的。主图要整张同步时只提醒，不在一轮里跑（可能要几个小时）。退出码和 javmem 别的命令一个意思：0 做完了（封顶停下、下一回接着的也是 0）；1 有要看的；2 设置不对；3 别的在跑、还没花钱就让开了（按时跑的隔一会儿整轮再试）；4 模型、向量服务调不通；5 跑到一半出错。抽过了以后写账才被占着的，不退出 3：一轮自己隔一会儿再试，到这一轮的时限还写不上就报 1（抽出来的存着，下一回接着写），不会整轮重跑、多花一份封顶。
+
+**收件之前的小帮手**（单子上 round 那一条写着 `before`）**：** 参数是数据目录，拿不到 `JAVMEM_*`，到点（`before_minutes`）连它底下的子进程一起停，出错了这一轮照样往下收件。`.py` 交给跑 javmem 那份 Python，`.ps1` 交给 PowerShell（系统目录底下那一份），别的直接交给系统起：`.bat`、`.cmd` 会经过 cmd.exe，路径里有 `&`、`%` 这类字符的会被它另外解释（`%名字%` 换成环境变量的值，`&` 后面的当成另一条命令），用这两种就让数据目录、它自己的路径里没有这些字符，或者换成 `.py`、`.ps1`、`.exe`。到点被停时它要是正写着收件目录里的包，紧接着的收件会把写了一半的当坏包拒收（进 `failed/`，不丢，一轮报拒收了）：小帮手要先写成临时名（照 packet-spec 第 8 节，先写进来源目录底下 `.tmp/`），写完再改名移进来源目录。按时跑的一轮让开了、`schedule run` 隔一会儿整轮再试的那几回，小帮手刚跑成了的（4 个小时以内）不再跑，没跑成的照样再跑；手动跑的一轮照跑小帮手。头一回照样可能正赶上备份拷收件目录，所以先写临时名再改名照旧要做。
+
+**新 Bot：** 小帮手看到转换配置里没有规则的流（新 Bot），不转、不收，用 `javmem.newbot.note_pending` 记进数据目录的 `logs/sources-pending.json`，连同它用的转换配置（`.py` 的小帮手由跑 javmem 那份 Python 起，`import` 得到）；巡检报 `source_pending`。人先从启动脚本跑 `javmem sources add 流的编号 --bot 名字`（转换配置照单子上记着的；新格式、不用转的加 `--no-convert`），看拟好的区、来源登记、转换规则、身份、Bot 名单，还有新 Bot 用哪个身份、能看什么；点头了再跑一遍加 `--yes --confirm 打出来的指纹` 写进配置（先在临时目录里读一遍，读得通才写，旁边留原样的拷贝，中途出事换回原样）。新 Bot 默认只看自己的区和 `general`、不带敏感标记，要多看的人另改；名字撞上已有的区、身份的，它不自动拟，叫人 `--zone` 明说。已经登记过的 Bot 换了个平台（同一个 Bot 的新流），加 `--same-as 它那一条已登记的来源编号` 明说：进它的区、用它的身份；那个身份看得宽的（看全部的、带敏感标记的），只有这样明说了才借，打出来的第二行醒目地写着。进已有的区的，新规则照这个区原来的规则整包打的打，新来源照原来的来源能带的给；新 Bot 用的身份看不到新规则整包打的标记的，它不拟（不然新 Bot 自己的包它也看不到），要先改身份配置。先留好了区和身份、还没有来源的，它不另开新区，列出留好的区，叫人 `--zone` 选。见开发说明“新 Bot”。
+
+**启动脚本：** 计划任务不直接跑 javmem，跑部署的人写的一个启动脚本：它把设置（数据目录、配置文件、模型那几样）和密钥读进进程，再跑 javmem，参数照传，退出码交回去。密钥不写进单子、不写进任务的命令行（`install` 会核：命令行里出现了哪个密钥的值就拒装）。例子（Windows，路径是编的）：
 
 ```powershell
-schtasks /Create /TN "javmem\review-remind" /SC DAILY /ST 08:30 /TR "Q:\javmem\.venv\Scripts\javmem.exe review --remind"
+# Q:\javmem\bin\javmem-run.ps1
+$ErrorActionPreference = 'Stop'
+foreach ($name in (Get-Item 'HKCU:\Environment').GetValueNames()) {   # 用户级的 JAVMEM_*（密钥在这里）读进进程
+    if ($name -like 'JAVMEM_*') { Set-Item "Env:$name" ([Environment]::GetEnvironmentVariable($name, 'User')) }
+}
+. 'Q:\javmem\config\settings.ps1'     # 不带密钥的设置：数据目录、配置文件、模型那几样
+& 'Q:\javmem\app\.venv\Scripts\javmem.exe' @args
+exit $LASTEXITCODE
 ```
 
-例子（Linux，crontab）：
+**装（Windows）：** 都从启动脚本跑（要数据目录：日志、状态放在数据目录的 `logs/schedule/`）。
 
-```bash
-30 8 * * * /srv/javmem/.venv/bin/javmem review --remind >> /srv/javmem/logs/remind.log 2>&1
+```powershell
+Q:\javmem\bin\javmem-run.ps1 schedule example --out Q:\javmem\config\schedule.yaml   # 一份带说明的样子，照你的改
+Q:\javmem\bin\javmem-run.ps1 schedule install --file Q:\javmem\config\schedule.yaml          # 只打出来：装哪几条、几点、整行命令
+Q:\javmem\bin\javmem-run.ps1 schedule install --file Q:\javmem\config\schedule.yaml --check  # 请任务计划程序只核写法、不注册
+Q:\javmem\bin\javmem-run.ps1 schedule install --file Q:\javmem\config\schedule.yaml --yes    # 真装
+Q:\javmem\bin\javmem-run.ps1 schedule start --name patrol                                    # 马上跑一回巡检，验一下
+Q:\javmem\bin\javmem-run.ps1 schedule status                                                 # 每一条按没按时跑、跑成了没有
 ```
+
+- **装成什么样：** 任务计划程序里 `\javmem\` 底下（单子里 `folder` 改得了）一条任务一个名字（`round` 一条两个时间）；跑 `install` 的那个账户、“只在用户登录时运行”、普通权限；不存密码，装的时候不要管理员。代价是只在这个账户登录着的时候跑：重启以后没登录就都不跑，登录以后错过的那一回补跑一次。
+- **不弹窗口：** 正式那份 Python 旁边有 `pythonw.exe` 的，由它不开窗口地起启动脚本；启动脚本自己出错（javmem 根本没起来）时打的字记进 `logs/schedule/<名字>/launcher.log`。PowerShell、taskkill 都照系统目录写全路径，不照名字去找。
+- **路径里不能带 `%`：** 启动脚本、数据目录、单子里写的路径、正式那份 Python（pythonw）所在的目录都不能带：任务计划程序跑的时候会把 `%名字%` 换成环境变量的值，跑起来就成了别的路径。带了就拒装（`install` 报 2，说是哪一个）。
+- **同一条不会两个一起跑**；错过的（关机、睡着）登录以后补跑一回；不叫醒电脑；到了时限连它底下的子进程一起停。一轮、备份撞上了（比如电脑夜里关着，登录时两条一起补跑），让开的那一条隔一会儿再试：一轮等得过一整个备份，备份等得过一整轮。时限照这个加长（`install` 打出来的“时限”后面写着一共最多多久），所以任务计划程序里看到的时限比单子里写的长，是对的。
+- **只动自己装的：** 每条在“来源”写着 `javmem-schedule` 和这个数据目录的指纹；同一个文件夹里别的任务、别的数据目录装的 javmem 一律不碰，同名（不分大小写）却不是这个数据目录装的拒装。改了单子再 `install --yes` 一遍就照新的换掉（单子里的 `folder` 换了的，先 `schedule remove --yes` 拿掉原来的）；`schedule remove --yes` 拿掉。`remove`、`status`、`start` 给了 `--folder`，要写成 `\javmem\` 这样（和单子里一样），不对的报 2。启动脚本要 `.ps1` 或 `.exe`。
+- **数据目录换了地方：** 装了什么记在 `logs/schedule/installed.json`（数据目录底下），它跟着数据目录走、跟着备份走。照第 9 节恢复到新目录、搬走了的，`install --yes` 照它认出原来装的那几条，照这边的换掉：要原来那个数据目录所在的盘还在、它的上一层也还在，原来那个数据目录不在了，或者还在、可里头账本、归档、收件目录、结果库一样都没有了（空目录，或者只剩 `logs\schedule`）；`status` 会先说一句“确定原来那份不用了，再 install”。原来那个数据目录还在的（演练、拷了一份），`install` 拒装、`remove` 也拒绝动手，都报 2、一条不动（`remove` 连这边自己装的也不拿，`installed.json` 不清），说先 `schedule remove --log-dir <原来的数据目录>\logs\schedule --yes` 拿掉那边的，照做再装。原来那个还在用、只是 `installed.json` 没了（那边 `logs\schedule`、`logs` 被人清了），也当它是拷来的，一样报 2、一条不动，说确定原来那份不用了的，到原来那边跑 `schedule remove --yes`（见下面）。原来那边找不到的（盘不在：U 盘拔了、网络盘断了；盘没准备好；上一层不在；读不了；数据目录是个指到外接盘的联接、那块盘拔了），认不出是搬走了还是一时没接上，不当成搬走：那几条还在任务计划程序里的，`install`、`remove`、`start` 报 2、一条不动，`status` 多报一条要看的（退出码 1）。接上再来；确定是搬走了的，照下面先拿掉原来那几条，再回这边 `install`（拿掉以后照新装）。原来那个连上一层一起没了的（恢复到别处、把原来的整个文件夹删了），也是这样。同名、又认不出是哪一份装的，先看是不是这个数据目录换地方以前装的（拒装那一句会说那几条的日志写在哪）。`installed.json` 被手改过、拷错了（记着的来源、文件夹写法不对），这几条命令都报 2、一条不动。
+- **拿掉原来装的那几条**（确定原来那一份不用了的时候），三种办法，挑一种：
+  - 原来那边接得上的时候，在原来那边跑：`JAVMEM_DATA_DIR` 指着原来那一份（照常从它的启动脚本跑），`schedule remove --yes`；单子里换过文件夹（`folder`）的，加 `--folder <文件夹>`（原来那边没有 `installed.json`，不写就照默认 `\javmem\` 去找）。原来那边 `installed.json` 还在的，在哪儿跑 `schedule remove --log-dir <原来的数据目录>\logs\schedule --yes` 也行；它没了，`--log-dir` 这个办法就用不了（认不出是哪一份装的，报 2）；
+  - 从这边跑 `schedule remove --log-dir <这个数据目录>\logs\schedule --yes`：给了 `--log-dir`，就只照那个目录底下 `installed.json` 记着的来源认，拿掉的正是原来那几条。拷了一份、原来那边还要用的，别这样拿，会把它正在用的拿掉；
+  - 在任务计划程序里手动删：打开任务计划程序，左边“任务计划程序库”底下找到 `javmem` 文件夹，选中那几条（`round`、`patrol` 这些），删除。删之前看一眼“操作”那一栏，参数写着原来那边的日志目录（`--log-dir <原来的数据目录>\logs\schedule`）才删，别的数据目录装的、向量服务那一条别碰。
+- **日志和状态：** 每条一天一个日志 `logs/schedule/<名字>/<日子>.log`（留 180 天），巡检的 JSON 另存一份；到期只删 `<日子>.log`、`<日子-时分秒>.json` 这两种名字，别的不删，这一条的目录是链接、联接的不清；`logs/schedule/status.json` 记每条上一回几点开始、几点完、退出码、日志在哪；`javmem schedule status --json` 再加上任务计划程序记的（装没装、停没停用、上一回结果、下一回几点）。外面的巡检读这两样就知道有没有按时跑、跑成了没有。撞上了让开的那一回照实说（试了几回、等了多久）：按时起了、让开了的，不算没按时跑。别的账户看不到这个账户的计划任务，只读得到 javmem 自己记的那一半。
+
+**Linux、macOS：** `javmem schedule install --file schedule.yaml` 打出要贴进 `crontab -e` 的几行（夹在 `# BEGIN javmem schedule`、`# END javmem schedule` 中间；登录时那一条写成 `@reboot`）。这一版不自己改 crontab，`--yes` 只说一句。启动脚本照样要：密钥从那个用户自己的地方读（比如只有他读得了的文件），不写进 crontab。macOS 上 cron 读有些目录要“完全磁盘访问”，也可以照这几行写成 launchd 的任务（`StartCalendarInterval`，登录时的 `RunAtLoad`）。`schedule run`、`schedule status`（只有 javmem 自己记的那一半）照样能用。
 
 ## 6. Windows 上读附件
 
@@ -97,13 +130,17 @@ schtasks /Create /TN "javmem\review-remind" /SC DAILY /ST 08:30 /TR "Q:\javmem\.
 - **拿演示的数据试主图：** 演示的账本用的是假向量，`javmem graph sync`、`javmem graph check` 都要带 `--fake-embeddings`（测试库：`--library test`，图的地址、密码写在 `JAVMEM_GRAPH_TEST_NEO4J_URI`、`JAVMEM_GRAPH_TEST_NEO4J_PASSWORD`）。不带的话，同步报“关系的向量欠着”，核对报“两边不一样”。
 - 内存：compose 里给的是堆 1G、页缓存 512M、容器上限 4G，几万条事实够用。
 - 主图是账本的投影，坏了不用恢复，从账本整张重建；所以不备份主图。
+- **正式的主图一直开着：** compose 照旧“用完就停、不设开机自启”（测试、删除演练也照它认容器），登录时由计划任务 `graph-up`（`javmem graph up --library prod --compose deploy/graph-neo4j/compose.yaml`，第 5 节）等 Docker 起来，容器没开就照 compose 起，再连上核一遍是这本账的图。Docker Desktop 没设“登录时启动”的，给 `--docker-desktop <它的程序>`，等不到 Docker 就把它打开。容器正开着、挂的却不是这本账的图目录（有人在用测试图），不去动它。
+  - `--compose` 只认 `deploy/graph-neo4j/compose.yaml` 那一份：拷到别处也行，容器名、图目录那个环境变量的名字不能改；也别在顶上加 `include`，`extends` 也别带 `file`（带进来、接过来的那一份核不到，会一起起）。给错了（测试图、体检库、别的项目那一份）报 2，什么都不起；`schedule install` 读单子时也照这个核。第 1 节那样改过名字的第二套主图，`graph up` 不认：那一套的主图要自己起。
+  - `graph up` 这一回自己起的容器，后面没核成（挂的目录不对、端口一直不通、标记或密码不对这类），会停掉（容器还在，日志看得到），下一次登录（或者手动 `javmem graph up`）再起；端口通了、图还在起的留着，让它起完。原来就开着的不碰。
+  - docker 要列在 PATH 上，而且那一项写的是全路径（Docker Desktop 装的时候加进去的那一项就是）：只找 `docker.exe`，不找当前目录、不找相对的那几项；找不到的当 Docker 没回话。
 - 彻底删除以后，社区版的存储文件、事务日志里可能还留着删掉的东西：要干净就换一张新图（停容器、删它的数据目录、重起、`graph init`、整张同步）。
 
 ## 9. 备份和恢复
 
 - `javmem backup --to <暂存目录> --push <推异地的程序>`：拿锁，SQLite 照在线备份拷，归档、配置照内容拷，记一份带 sha256 的清单，再交给你的程序去加密、推到另一台机器或另一块盘、留几份。暂存目录要在仓库外、不在数据目录里。
 - 推异地的程序你自己定。比如 restic：`restic -r <备份仓库> backup <暂存目录>`，密码用 restic 的 `--password-command` 取，不写明文。
-- 恢复：从异地取回一份，`javmem restore-check --from <取回来的> --to <新目录> --withdrawals <最新的撤回清单>`：核清单、恢复、照撤回清单再删一遍、和备份时的巡检比；过了再把 `JAVMEM_DATA_DIR` 指过去，主图照第 8 节换一张新图、整张同步。
+- 恢复：从异地取回一份，`javmem restore-check --from <取回来的> --to <新目录> --withdrawals <最新的撤回清单>`：核清单、恢复、照撤回清单再删一遍、和备份时的巡检比；过了再把 `JAVMEM_DATA_DIR` 指过去，主图照第 8 节换一张新图、整张同步。装过按时跑的，再从启动脚本跑一遍 `schedule install --file <单子> --yes`：原来那个数据目录不在了、它的上一层还在的，它认出原来那几条、照新的换掉；原来那个还在的（还在用的也算，就算那边 `logs` 被清了、`installed.json` 没了），照它说的先拿掉那边的；原来那个连上一层一起没了、所在的盘不在的，它说原来那边找不到、拒装，照第 5 节“拿掉原来装的那几条”先拿掉再装。
 - 彻底删除和旧备份：删掉的东西在旧备份里还在。恢复时会照撤回清单再删一遍；旧备份到期才真没了；真要“今天就删干净”，手动删掉那天以前的备份（历史版本也就没了）。
 - 每月做一次恢复演练，接着在恢复出来的那一份上做删除演练。
 

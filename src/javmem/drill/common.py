@@ -50,7 +50,8 @@ SQLITE_HEADER = b"SQLite format 3\x00"
 # 子命令接着给的本机配置（不是密钥、不是地址、不是密码）：拷贝照原来那一份的规矩读
 PASS_THROUGH = (
     "JAVMEM_SOURCES_FILE", "JAVMEM_LEXICON_FILE", "JAVMEM_OWNER_FILE", "JAVMEM_REDACTION_FILE", "JAVMEM_TIMEZONE",
-    "JAVMEM_STRICT_PARTITIONS", "JAVMEM_STALE_HOURS", "JAVMEM_L3_PROMPT", "JAVMEM_LLM_MODEL", "JAVMEM_LLM_REASONING_EFFORT",
+    "JAVMEM_STRICT_PARTITIONS", "JAVMEM_STALE_HOURS", "JAVMEM_L3_PROMPT", "JAVMEM_L3_PROMPT_FILE", "JAVMEM_LLM_MODEL",
+    "JAVMEM_LLM_REASONING_EFFORT",
     "JAVMEM_LLM_STRUCTURED_OUTPUT", "JAVMEM_RECHECK_MODEL", "JAVMEM_RECHECK_REASONING_EFFORT", "JAVMEM_SOFT_MODEL",
     "JAVMEM_SOFT_EFFORT", "JAVMEM_EMBEDDING_MODEL", "JAVMEM_JUDGE_MODE", "JAVMEM_JUDGE_MODEL", "JAVMEM_JUDGE_LOW",
     "JAVMEM_JUDGE_HIGH", "JAVMEM_PRECHECK", "JAVMEM_PRECHECK_LOW", "JAVMEM_PRECHECK_HIGH", "JAVMEM_PRE_B_MODEL",
@@ -155,7 +156,9 @@ class CopyStats:
 
 
 def copy_data_dir(source: Path, target: Path, *, wait: float = 60.0) -> CopyStats:
-    """把 source 整个拷到 target（target 要还不存在）。拿着 source 的三把锁拷，拷完放锁。"""
+    """把 source 整个拷到 target（target 要还不存在）。拿着 source 的三把锁拷，拷完放锁。问答日志旁边的锁文件也不拷。"""
+    from javmem.query.qalog import is_lock_name
+
     started = time.monotonic()
     stats = CopyStats()
     target.mkdir(parents=True)
@@ -167,7 +170,7 @@ def copy_data_dir(source: Path, target: Path, *, wait: float = 60.0) -> CopyStat
             dirs[:] = sorted(name for name in dirs if not (here / name).is_symlink())
             for name in sorted(files):
                 path = here / name
-                if path.is_symlink() or name in LOCK_NAMES:
+                if path.is_symlink() or name in LOCK_NAMES or is_lock_name(name):
                     stats.skipped += 1
                     continue
                 sidecar = next((suffix for suffix in SIDECARS if name.endswith(suffix)), None)

@@ -22,6 +22,10 @@
 - 放进账本里的现有关系（J4.2 后一半，javmem.pipeline.prer）：提示词选了带这一句的（PRE_R_PROMPTS）才放，也不另加开关。
   抽之前照账本挑出两头都在这个窗口里的现行关系，写成开头说明下面的一段，存进结果库；写窗口时照存下的放（在 A、B 之后）。
   要一个包一个包抽、抽一个写一个（命令行的 extract 一次只抽导出最早的那个包），后面的包才看得到前面的包写的关系。
+- 包外面的提示词（D243 ②，loop 要的：试一版候选的提示词不用改代码）：JAVMEM_L3_PROMPT_FILE 指一个文件，开头几行声明
+  带不带预处理 A、关系六种还是七种（read_prompt_file），名字照文件连同输出结构的指纹取（l3-file- 加指纹前 12 位）：改一个字
+  就是另一版，结果库的键、账本的 extracted_by、javmem versions 都照这个名字记。登记过的那几版（PROMPTS）照旧，一个字不变。
+  带 A、讲了隶属于这两样照 uses_pre_a、uses_part_of 问（登记过的照那两张名单，文件的照它的声明）；现有关系（PRE_R）文件的不能选。
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Protocol
 
-from javmem.config import ConfigError
+from javmem.config import PROD, ConfigError
 from javmem.ledger import connect_readonly
 from javmem.llm import RATE_LIMIT, SERVER, TRANSPORT, UNAVAILABLE, ModelError, ModelReply, Usage
 from javmem.pipeline import prea, prer
@@ -78,6 +82,9 @@ DEFAULT_PROMPT = "l3-v17"  # J4.2（11-16 主会话定）：默认换成 luna �
 PROMPT_VERSION = DEFAULT_PROMPT  # 没点名时用的版本
 PROMPT_SHA256 = PROMPTS[DEFAULT_PROMPT]
 ENV_PROMPT = "JAVMEM_L3_PROMPT"
+ENV_PROMPT_FILE = "JAVMEM_L3_PROMPT_FILE"  # 包外面的提示词文件（D243 ②）：设了它就不能再设 JAVMEM_L3_PROMPT
+PROMPT_FILE_FORMAT = "javmem-l3-prompt/1"
+PROMPT_FILE_PREFIX = "l3-file-"  # 文件的提示词的名字：这个开头加指纹的前 12 位
 SCHEMA_NAME = "javmem_l3_v4"
 SCHEMA_NAME_V5 = "javmem_l3_v5"  # 七种关系的那一份（PART_OF_PROMPTS）
 
@@ -157,36 +164,153 @@ SCHEMA: dict[str, object] = _schema(D13_RELATION_TYPES)  # 老提示词的：关
 SCHEMA_V5: dict[str, object] = _schema(RELATION_TYPES)  # 带隶属于的提示词的：关系七种（D210）
 
 
+@dataclass(frozen=True)
+class FilePrompt:
+    """包外面一个文件里的 L3 提示词（D243 ②）。name 照 fingerprint 取：文件改一个字就是另一版。"""
+
+    name: str
+    text: str  # 声明下面的正文：发给模型的就是它，一个字不改
+    pre_a: bool  # 带预处理 A 的〔日子〕标注
+    part_of: bool  # 关系七种（讲了隶属于，输出格式用七种的那一份）
+    fingerprint: str  # 整个文件（去掉 BOM、换行统一成 \n）连同输出结构的 sha256
+
+
+_FILE_PROMPTS: dict[str, FilePrompt] = {}  # 这个进程读过的文件提示词：名字 → 内容（prompt_from_env 读的时候登记）
+_FILE_KEYS = frozenset({"format", "pre_a", "relations"})
+
+
+def _file_error(why: str) -> ConfigError:
+    return ConfigError(f"{ENV_PROMPT_FILE} 指的提示词文件{why}")
+
+
+def read_prompt_file(path: Path) -> FilePrompt:
+    """读包外面的提示词文件。开头是声明，两行 --- 中间一段 YAML，三样都要写：
+
+        ---
+        format: javmem-l3-prompt/1
+        pre_a: true      # 带不带预处理 A 的〔日子〕标注（true / false）
+        relations: 7     # 关系六种（6，D13）还是七种（7，加隶属于）
+        ---
+        （下一行起是正文，原样发给模型）
+
+    写错了报配置错误（消息里不抄正文）。"""
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        raise _file_error(f"读不了（{type(error).__name__}）") from None
+    try:
+        text = raw.decode("utf-8-sig").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        raise _file_error("不是 UTF-8") from None
+    lines = text.split("\n")
+    closing = next((index for index in range(1, len(lines)) if lines[index].strip() == "---"), None)
+    if lines[0].strip() != "---" or closing is None:
+        raise _file_error("开头要写声明：一行 ---，format、pre_a、relations 三样，再一行 ---")
+    import yaml
+
+    from javmem.yamlio import load_yaml
+
+    try:
+        head = load_yaml("\n".join(lines[1:closing]))
+    except (yaml.YAMLError, ValueError):
+        raise _file_error("开头的声明不是好的 YAML") from None
+    if not isinstance(head, Mapping) or head.get("format") != PROMPT_FILE_FORMAT:
+        raise _file_error(f"开头的声明要写 format: {PROMPT_FILE_FORMAT}")
+    unknown = [key for key in head if key not in _FILE_KEYS]
+    if unknown:  # 键名不列：收尾的 --- 放错了地方，被当成声明的就是正文（D243 修补）
+        raise _file_error(f"开头的声明里有 {len(unknown)} 个认不得的键（只认 format、pre_a、relations；键名不列出来，"
+                          "收尾的 --- 放错了地方的话，那几行是正文）")
+    pre_a, relations = head.get("pre_a"), head.get("relations")
+    if not isinstance(pre_a, bool):
+        raise _file_error("的声明要写 pre_a: true（带预处理 A 的〔日子〕标注）或 pre_a: false")
+    if type(relations) is not int or relations not in (6, 7):
+        raise _file_error("的声明要写 relations: 6（六种关系）或 relations: 7（七种，加隶属于）")
+    body = "\n".join(lines[closing + 1 :])
+    if not body.strip():
+        raise _file_error("的正文是空的")
+    schema = SCHEMA_V5 if relations == 7 else SCHEMA
+    digest = hashlib.sha256((text + "\n" + json.dumps(schema, ensure_ascii=False, sort_keys=True)).encode("utf-8")).hexdigest()
+    return FilePrompt(name=PROMPT_FILE_PREFIX + digest[:12], text=body, pre_a=pre_a, part_of=relations == 7,
+                      fingerprint=digest)
+
+
+def file_prompt(version: str) -> FilePrompt | None:
+    """这个名字是这个进程读过的文件提示词的话，回它；登记过的那几版、没读过的回 None。"""
+    return _FILE_PROMPTS.get(version)
+
+
+def known_prompt(version: str) -> bool:
+    """认得的提示词：登记过的那几版，或者这个进程照 JAVMEM_L3_PROMPT_FILE 读过的文件。"""
+    return version in PROMPTS or version in _FILE_PROMPTS
+
+
+def uses_pre_a(version: str) -> bool:
+    """这一版带不带预处理 A 的〔日子〕：登记过的照 PRE_A_PROMPTS，文件的照它的声明。"""
+    found = _FILE_PROMPTS.get(version)
+    return found.pre_a if found is not None else version in PRE_A_PROMPTS
+
+
+def uses_part_of(version: str) -> bool:
+    """这一版讲没讲第七种关系隶属于（输出格式七种、判断 C 用 c2）：登记过的照 PART_OF_PROMPTS，文件的照它的声明。"""
+    found = _FILE_PROMPTS.get(version)
+    return found.part_of if found is not None else version in PART_OF_PROMPTS
+
+
 def schema_for(version: str) -> dict[str, object]:
-    """这一版提示词用的输出格式：讲了隶属于的（PART_OF_PROMPTS）是七种的那一份，别的是六种的。"""
-    return SCHEMA_V5 if version in PART_OF_PROMPTS else SCHEMA
+    """这一版提示词用的输出格式：讲了隶属于的（uses_part_of）是七种的那一份，别的是六种的。"""
+    return SCHEMA_V5 if uses_part_of(version) else SCHEMA
 
 
 def schema_name_for(version: str) -> str:
-    return SCHEMA_NAME_V5 if version in PART_OF_PROMPTS else SCHEMA_NAME
+    return SCHEMA_NAME_V5 if uses_part_of(version) else SCHEMA_NAME
 
 
 def relation_types_for(version: str) -> tuple[str, ...]:
     """这一版提示词能抽的关系种类。"""
-    return RELATION_TYPES if version in PART_OF_PROMPTS else D13_RELATION_TYPES
+    return RELATION_TYPES if uses_part_of(version) else D13_RELATION_TYPES
 
 
 def prompt_from_env(env: Mapping[str, str] | None = None) -> str:
-    """JAVMEM_L3_PROMPT：L3 用哪个提示词。没写的用默认的；写了不认得的报配置错误（什么都不动）。"""
+    """L3 用哪个提示词。JAVMEM_L3_PROMPT：登记过的那几版，没写的用默认的；写了不认得的报配置错误（什么都不动）。
+    JAVMEM_L3_PROMPT_FILE：包外面的文件（read_prompt_file），回它的名字、登记进这个进程；两个都设了报配置错误。"""
     env = os.environ if env is None else env
+    file_text = env.get(ENV_PROMPT_FILE, "").strip()
+    if file_text:
+        if env.get(ENV_PROMPT, "").strip():
+            raise ConfigError(f"{ENV_PROMPT}、{ENV_PROMPT_FILE} 只能设一个：用登记过的那几版设前一个，用包外面的文件设后一个")
+        found = read_prompt_file(Path(file_text))
+        _FILE_PROMPTS[found.name] = found
+        return found.name
     value = env.get(ENV_PROMPT, "").strip() or DEFAULT_PROMPT
     if value not in PROMPTS:
         raise ConfigError(f"{ENV_PROMPT} 只能写这几个：{'、'.join(PROMPTS)}")
     return value
 
 
+def prompt_for(library: str, env: Mapping[str, str] | None = None) -> str:
+    """这个库的 L3 用哪个提示词（prompt_from_env）。正式库只用登记过的那几版（D244 ③）：库是正式库、又配了
+    JAVMEM_L3_PROMPT_FILE（包外面的文件）的，报配置错误，什么都不动，文件也不读。测试库照旧（loop 在那里试候选）。"""
+    env = os.environ if env is None else env
+    if library == PROD and env.get(ENV_PROMPT_FILE, "").strip():
+        raise ConfigError(
+            f"正式库只用登记过的提示词（D244 ③）：去掉 {ENV_PROMPT_FILE}，用 {ENV_PROMPT} 选登记过的那几版。"
+            "包外面的提示词只在测试库上试；要用到正式库，先登记成新的版本号")
+    return prompt_from_env(env)
+
+
 def load_prompt(version: str = PROMPT_VERSION) -> str:
+    found = _FILE_PROMPTS.get(version)
+    if found is not None:
+        return found.text
     text = (resources.files("javmem.pipeline") / "prompts" / f"{version}.md").read_text(encoding="utf-8")
     return text.replace("\r\n", "\n")
 
 
 def prompt_fingerprint(version: str = PROMPT_VERSION) -> str:
-    """提示词连同输出结构（这一版用的那一份，schema_for）的指纹。"""
+    """提示词连同输出结构（这一版用的那一份，schema_for）的指纹。文件的照整个文件算（read_prompt_file）。"""
+    found = _FILE_PROMPTS.get(version)
+    if found is not None:
+        return found.fingerprint
     text = load_prompt(version) + "\n" + json.dumps(schema_for(version), ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -990,7 +1114,7 @@ def prepare(
     这一句的才放，PRE_R_PROMPTS）。都按没加标注的窗口文字的指纹认；B 和现有关系还按可见范围和包的版本认（window_context）：
     同一个包换了范围、版本重发的，以前的不用。
     fresh_a、fresh_r（空跑用）：A、现有关系没存过的窗口当场算，不存，算出来的文字、键和真跑一样。"""
-    with_a = prompt in PRE_A_PROMPTS
+    with_a = uses_pre_a(prompt)
     with_r = prompt in PRE_R_PROMPTS
     prepared = []
     for window in windows:
@@ -1049,14 +1173,16 @@ def run_extraction(
     """
     if prompt in PRE_R_PROMPTS and pre_r is None:
         raise ValueError(f"提示词 {prompt} 要放账本里的现有关系：要给 pre_r（读哪个账本）")
-    if prompt in PRE_A_PROMPTS:
+    if uses_pre_a(prompt):
         prea.PreA(log=log).annotate(windows, store, patterns)
     if prompt not in PRE_R_PROMPTS:
         pre_r = None  # 别的提示词不放，给了也不用
     run = _Run(model, store, ledger, options, log, prompt=prompt)
     run.schema, run.schema_name = schema_for(prompt), schema_name_for(prompt)  # 讲了隶属于的提示词用七种的那一份（D210）
     described = run.run_options(model=model.cache_name, prompt=prompt)
-    if prompt in PRE_A_PROMPTS:
+    if file_prompt(prompt) is not None:  # 文件的提示词另记整个文件的指纹（不记路径）
+        described["prompt_sha256"] = prompt_fingerprint(prompt)
+    if uses_pre_a(prompt):
         described["pre_a"] = prea.PRE_A_VERSION
     if pre_r is not None:
         described["pre_r"] = prer.PRE_R_VERSION

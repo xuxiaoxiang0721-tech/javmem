@@ -70,7 +70,6 @@ from javmem.pipeline.extract import (
     DONE,
     FAILED,
     NOT_STARTED,
-    PART_OF_PROMPTS,
     ExtractOptions,
     FormatError,
     Model,
@@ -78,6 +77,7 @@ from javmem.pipeline.extract import (
     WindowOutcome,
     _now,
     _Run,
+    uses_part_of,
 )
 from javmem.pipeline.recheck import checked_by as rules_checked_by
 from javmem.pipeline.relcheck import RULE_ORDER, RelationCheck
@@ -231,8 +231,9 @@ def relation_profile(version: str) -> JudgeProfile:
 
 
 def judge_version_for(prompt: str) -> str:
-    """判断 C 用哪一版：和 L3 认一样的关系种类。L3 选了讲隶属于的提示词（PART_OF_PROMPTS）用 c2，别的照旧 c1（D210）。"""
-    return PART_OF_JUDGE_VERSION if prompt in PART_OF_PROMPTS else JUDGE_PROMPT_VERSION
+    """判断 C 用哪一版：和 L3 认一样的关系种类。L3 选了讲隶属于的提示词（extract.uses_part_of：登记过的照 PART_OF_PROMPTS，
+    文件的照它的声明）用 c2，别的照旧 c1（D210）。"""
+    return PART_OF_JUDGE_VERSION if uses_part_of(prompt) else JUDGE_PROMPT_VERSION
 
 
 # ---------- 设置 ----------

@@ -14,7 +14,9 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -63,6 +65,10 @@ MEMORY_SEARCH = "memory_search"
 LEDGER = "ledger"
 NEVER = 2**62  # 没有结束：比哪个时间都晚
 FOREVER_AGO = -(2**62)
+
+# 配了问答日志的这一问（_logged 设、答完撤掉）：run_tool 答完、关连接以前，在同一个读事务里把查回来的事实、关系、别名的
+# 全部证据句交给它（javmem.query.qalog.Evidence）。没配的一直是 None，什么都不多做。
+LOG_EVIDENCE: ContextVar[Any] = ContextVar("javmem_query_log_evidence", default=None)
 
 
 @dataclass(frozen=True)
@@ -127,7 +133,11 @@ def run_tool(
         try:
             view = LedgerView(conn, identity, settings, as_of=now, partitions=getattr(request, "partitions", None))
             envelope["as_of"] = as_of
-            return answer(view, request, envelope)
+            result = answer(view, request, envelope)
+            evidence = LOG_EVIDENCE.get()
+            if evidence is not None:  # 配了问答日志（D243 ③）：证据句在答的这个读事务里取
+                evidence.collect(conn, result)
+            return result
         finally:
             conn.close()
     except (sqlite3.Error, OSError, ConfigError):
@@ -1105,12 +1115,38 @@ def memory_search(arguments: Mapping[str, object], *, settings: Settings) -> dic
 
 # ---------- 五个工具 ----------
 
+
+def _logged(tool: str, answer: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """配了问答日志（JAVMEM_QUERY_LOG，D243 ③）的，每问一次记一行（javmem.query.qalog）；没配的原样答，一字不差。
+    查询服务（serve）、javmem query、javmem raw-search 都从 TOOLS 过；回归、演练、quiz 这些量的程序直接调工具，不记。"""
+
+    def run(arguments: Mapping[str, object], *, settings: Settings) -> dict[str, Any]:
+        if settings.query_log is None:
+            return answer(arguments, settings=settings)
+        from javmem.query import qalog
+
+        at = iso(settings.now())
+        started = time.perf_counter()
+        evidence = qalog.Evidence()
+        token = LOG_EVIDENCE.set(evidence)
+        try:
+            result = answer(arguments, settings=settings)
+        finally:
+            LOG_EVIDENCE.reset(token)
+        qalog.record(settings, tool, arguments, result, time.perf_counter() - started, at, evidence=evidence)
+        return result
+
+    run.__name__ = run.__qualname__ = getattr(answer, "__name__", tool)
+    run.__doc__ = answer.__doc__
+    return run
+
+
 TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
-    MEMORY_SEARCH: memory_search,
-    ENTITY_CARD: entity_card,
-    TIMELINE: timeline,
-    RELATION_AT: relation_at,
-    RAW_SEARCH: raw_search,
+    MEMORY_SEARCH: _logged(MEMORY_SEARCH, memory_search),
+    ENTITY_CARD: _logged(ENTITY_CARD, entity_card),
+    TIMELINE: _logged(TIMELINE, timeline),
+    RELATION_AT: _logged(RELATION_AT, relation_at),
+    RAW_SEARCH: _logged(RAW_SEARCH, raw_search),
 }
 
 

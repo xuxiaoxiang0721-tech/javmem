@@ -190,3 +190,27 @@ def test_probes_only_talk_to_this_machine() -> None:
     assert found == {"embedding": {"skipped": "向量服务不是本机的：探针只连本机"},
                      "qwen": {"skipped": "本机模型的地址不是本机的：探针只连本机"}}
     assert versions.run_probes({}, None)["qwen"]["skipped"].startswith("没配")  # type: ignore[index]
+
+
+def test_git_status_takes_no_optional_locks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """取代码版本时（javmem versions、javmem regress 借它）跑的 git status 带 --no-optional-locks（D245）：不顺手改写那个
+    仓库的 .git/index，几个会话同时在一个仓库里用 git 时不撞索引的锁。"""
+    import subprocess
+
+    import javmem
+
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "src" / "javmem").mkdir(parents=True)
+    monkeypatch.setattr(javmem, "__file__", str(tmp_path / "src" / "javmem" / "__init__.py"))
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(list(args))
+        return subprocess.CompletedProcess(args, 0, stdout="abcdefabcdef\n" if "rev-parse" in args else "", stderr="")
+
+    monkeypatch.setattr(versions.subprocess, "run", fake_run)
+    info = versions.code_info()
+    assert (info["commit"], info["dirty"]) == ("abcdefabcdef", False)
+    (status,) = [call for call in calls if "status" in call]
+    assert status[0] == "git" and "--no-optional-locks" in status
+    assert status.index("--no-optional-locks") < status.index("status")  # 是 git 自己的选项，放在 status 前面

@@ -97,7 +97,7 @@ export JAVMEM_DATA_DIR=$d/data JAVMEM_SOURCES_FILE=$d/config/sources.yaml JAVMEM
    ```
 
 4. **主图（可选）：** 照 [docs/deploy.md](docs/deploy.md) 第 8 节：照指纹拉 Neo4j 的镜像，`docker compose` 起，`javmem graph init`。
-5. **部署、按时要跑的**（每天的数量提醒、巡检、备份，每月的恢复演练、删除演练）都在 [docs/deploy.md](docs/deploy.md)。
+5. **部署、按时要跑的**（每天几回收包、抽取、写账，每天的数量提醒、巡检、备份，每周查版本，登录时起主图：`javmem schedule` 照一份单子注册成计划任务；每月的恢复演练、删除演练手动做）都在 [docs/deploy.md](docs/deploy.md)。
 
 ## 接 Bot
 

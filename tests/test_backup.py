@@ -957,6 +957,20 @@ def test_checks_skipped_is_not_compared_after_restore(stocked: World, tmp_path: 
     assert report["patrol"]["same"] is True
 
 
+def test_source_pending_is_not_compared_after_restore(stocked: World, tmp_path: Path) -> None:
+    """巡检报的“发现新 Bot”（source_pending）不比：小帮手写单子不拿收件锁，备份拷完 logs/、跑巡检以前它正好记了一条的话，
+    清单里的巡检有这一条、拷走的单子里却没有，恢复出来的那一份一定对不上（m32 存疑 1）。"""
+    staging = tmp_path / "staging"
+    assert backup(staging) == 0
+    manifest = manifest_of(staging)
+    manifest["patrol"]["items"].append({"kind": "source_pending", "source": "kite-club-a",
+                                        "message": "编的：发现没登记的流 kite-club-a"})
+    (staging / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    assert restore(staging, tmp_path / "restored") == 0
+    report = json.loads((tmp_path / "restored" / "restore-check.json").read_text(encoding="utf-8"))
+    assert report["patrol"]["same"] is True
+
+
 # ---------- 第二轮审阅查出的（11-19 晚）----------
 
 

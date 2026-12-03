@@ -88,14 +88,14 @@ from javmem.review import (
 )
 from javmem.pipeline.batch import Batch, load_queued, queued_packets
 from javmem.pipeline.extract import (
-    PRE_A_PROMPTS,
     PRE_R_PROMPTS,
     ExtractOptions,
     forget_private_revisions,
     prepare,
-    prompt_from_env,
+    prompt_for,
     run_extraction,
     summarize,
+    uses_pre_a,
 )
 from javmem.pipeline import precheck, prer, reljudge
 from javmem.pipeline.prea import PRE_A_VERSION
@@ -123,7 +123,6 @@ from javmem.pipeline.write import (
     writer_options,
 )
 from javmem.pipeline.window import L2_VERSION, Window, build_windows
-from javmem.raw import raw_search
 from javmem.redaction import RedactionPattern, load_patterns, redact
 from javmem.sources import load_registry
 from javmem.timeutil import iso
@@ -178,6 +177,24 @@ def _cmd_backup(args: argparse.Namespace, settings: Settings) -> int:
     from javmem.backup import run_backup
 
     return run_backup(args, settings, out=_print)
+
+
+def _cmd_cycle(args: argparse.Namespace, settings: Settings) -> int:
+    from javmem.cycle import run_cycle
+
+    return run_cycle(args, settings, out=_print)
+
+
+def _cmd_schedule(args: argparse.Namespace, settings: Settings) -> int:
+    from javmem.schedule.cli import run as run_schedule
+
+    return run_schedule(args, settings, out=_print)
+
+
+def _cmd_sources(args: argparse.Namespace, settings: Settings) -> int:
+    from javmem.newbot import run as run_sources
+
+    return run_sources(args, settings, out=_print)
 
 
 def _cmd_restore_check(args: argparse.Namespace, settings: Settings) -> int:
@@ -760,7 +777,9 @@ def _cmd_raw_search(args: argparse.Namespace, settings: Settings) -> int:
             arguments[name] = value
     if args.partition is not None:
         arguments["partitions"] = args.partition
-    result = raw_search(arguments, settings=settings)
+    from javmem.query.tools import RAW_SEARCH, call_tool  # 和五个工具同一处过：配了问答日志的也记（D243 ③）
+
+    result = call_tool(RAW_SEARCH, arguments, settings=settings)
     _print(json.dumps(result, ensure_ascii=False, indent=2))
     return EXIT_OK if result["ok"] else EXIT_ATTENTION
 
@@ -891,7 +910,7 @@ def _cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
     --recheck：L3 之后，过了规则的事实再让模型看一遍原文支不支持（L4 的模型复核），同一个标签、预算、截止时间。
 
     配了 JAVMEM_PRE_B_URL（本机模型）的，L3 之前先做预处理 B（认人认事），要配好 JAVMEM_EMBEDDING_*（挑候选）。
-    L3 用哪个提示词照 JAVMEM_L3_PROMPT。设置不对的报配置错误，什么都不动。
+    L3 用哪个提示词照 JAVMEM_L3_PROMPT。设置不对的报配置错误，什么都不动。正式库不认包外面的提示词（prompt_for）。
 
     配了 JAVMEM_JUDGE_MODE 的，L3（和复核）之后再做判断 C（javmem.pipeline.reljudge）：过了 R1 到 R6 的关系问本机模型
     （JAVMEM_JUDGE_URL），local+llm 模式把没把握的交给抽取模型，同一个标签、预算、截止时间；判定存进结果库。
@@ -901,7 +920,7 @@ def _cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
     """
     patterns = load_patterns(settings.redaction_file)
     store_dir = Path(args.store) if args.store else settings.require_data_dir() / "l3"
-    prompt = prompt_from_env()
+    prompt = prompt_for(args.library)
     relations_in = prompt in PRE_R_PROMPTS
     judge = reljudge.JudgeSettings.from_env()  # 判断 C 的设置写错了：报配置错误，什么都不动
     prechecks = _prechecks(args.recheck)  # 进图前检查（J5.3）：写错了、开了却没配判断 C、又加了 --recheck 的报配置错误
@@ -961,7 +980,7 @@ def _cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
         windows = _select_windows(build_windows(batch.packets, context_pool=batch.context), args.window)
         for packet_id, reason in batch.problems:
             _print(f"没用上 {packet_id}：{reason}")
-        if prompt in PRE_A_PROMPTS:  # 提示词带 A 的才做（不另加开关）
+        if uses_pre_a(prompt):  # 提示词带 A 的才做（不另加开关；文件的提示词照它的声明）
             _print(f"预处理 A：{PRE_A_VERSION}（提示词 {prompt}；相对的日子照规则换成具体的日子，不调模型）")
         if relations_in:
             _print(f"现有关系：{prer.PRE_R_VERSION}（提示词 {prompt}；抽之前放进账本里两头都在这个窗口里的现行关系，不调模型）")
@@ -1142,6 +1161,16 @@ def _cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
         stopped = fact_result.stopped
     summary["problems"] = [{"packet_id": packet_id, "reason": reason} for packet_id, reason in batch.problems]
     summary["stopped"] = stopped
+    # 这一回的 L3（D248：按时跑的一轮靠它分清封顶、到点停下的和没抽成的）：新抽、存过的、没抽成、没开始、不发的 private，
+    # 没抽成的每一种各几个（冒号前面那一段：budget、deadline、failed_before、transport、refusal……）
+    this_run: dict[str, object] = {name: result.count(name) for name in ("done", "cached", "failed", "not_started", "private")}
+    failed_by: dict[str, int] = {}
+    for outcome in result.outcomes:
+        if outcome.status == "failed":
+            reason = outcome.detail.split(":", 1)[0].strip() or "unknown"
+            failed_by[reason] = failed_by.get(reason, 0) + 1
+    this_run["failed_by"] = dict(sorted(failed_by.items()))
+    summary["this_run"] = this_run
     if args.summary is not None:
         Path(args.summary).write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tokens = summary["tokens"]
@@ -1366,7 +1395,7 @@ def _cmd_verify(args: argparse.Namespace, settings: Settings) -> int:
     """
     patterns = load_patterns(settings.redaction_file)
     options = writer_options(settings)  # 主人的名字、别名表：关系的 R2、R3、R6 用，和写账用的一样
-    prompt = prompt_from_env()  # 抽的时候用的 L3 提示词：键里有它
+    prompt = prompt_for(args.library)  # 抽的时候用的 L3 提示词：键里有它
     recheck_name = _recheck_name(args)
     model = _results_model(args)
     judge_spec = _judge_spec(args, model.cache_name, prompt)
@@ -1471,7 +1500,7 @@ def _cmd_verify(args: argparse.Namespace, settings: Settings) -> int:
 def _cmd_write(args: argparse.Namespace, settings: Settings) -> int:
     """L4 核对、L5 合并和对齐、L6 写账、事实的向量。读结果库里 L3 的结果，不调抽取模型。"""
     patterns = load_patterns(settings.redaction_file)
-    prompt = prompt_from_env()  # 抽的时候用的 L3 提示词：键里有它，账本的 extracted_by 也写它
+    prompt = prompt_for(args.library)  # 抽的时候用的 L3 提示词：键里有它，账本的 extracted_by 也写它
     options = writer_options(settings)  # 主人的名字、别名表：写错了报配置错误，什么都不动
     recheck_name = _recheck_name(args)  # 加了 --recheck：用模型复核的判定；复核的设置写错了也是这里报
     data_dir = settings.require_data_dir()
@@ -1808,6 +1837,8 @@ def _cmd_withdraw(args: argparse.Namespace, settings: Settings) -> int:
             _print(f"证据都撤回了的冻结事实、关系 {len(report.hidden)} 条：先藏起来，进了待确认，等主人定")
         store_text = f"窗口 {report.store_windows} 个、结果 {report.store_results} 个"
         _print(f"L3 结果库：{store_text}；向量缓存删了 {report.vectors_deleted} 条；软变化判定（soft.db）删了 {report.soft_deleted} 条")
+        if report.query_log_deleted is not None:  # 有问答日志的数据目录（D243 ③）
+            _print(f"问答日志：查回来的东西指着撤回内容的问答删了 {report.query_log_deleted} 行")
         if report.cleared_claims or report.cleared_quarantine:  # J5.6
             _print(
                 f"要重抽的窗口：别的包在里面写的说法先删了 {report.cleared_claims} 处（下一次 extract、write 照剩下的原文"
@@ -1817,8 +1848,12 @@ def _cmd_withdraw(args: argparse.Namespace, settings: Settings) -> int:
             _print(f"别的地方还有一字不差、或者带着它的句子 {len(report.copies_elsewhere)} 句（转发、又说了一遍、回信的主题），没动，要看一下")
         for problem in report.problems:
             _print(f"没做成：{problem}")
+    for problem in report.query_log_problems:  # 问答日志没清成的：--json 的也说（打到 stderr），退出码 1
+        _say(args, f"没做成：{problem}")
     _say_graph(args, graph, withdrawn=True)
     _side_after_withdraw(args, settings)
+    if report.query_log_problems:
+        return EXIT_ATTENTION
     return EXIT_OK if graph.status in graph_hook.FINE else EXIT_ATTENTION
 
 
@@ -1906,6 +1941,7 @@ def _cmd_purge(args: argparse.Namespace, settings: Settings) -> int:
                 f"彻底删除 {args.packet} 第 {'、'.join(map(str, report.revisions))} 版：归档文件 {len(report.files)} 个，"
                 f"原文句 {report.sentences} 句；L3 结果库窗口 {report.store_windows} 个、结果 {report.store_results} 个；"
                 f"向量缓存 {report.vectors_deleted} 条；软变化判定（soft.db）{report.soft_deleted} 条"
+                + ("" if report.query_log_deleted is None else f"；问答日志 {report.query_log_deleted} 行")
             )
         if report.hidden:
             _print(f"证据都删掉了的冻结事实、关系 {len(report.hidden)} 条：先藏起来，进了待确认")
@@ -1913,8 +1949,12 @@ def _cmd_purge(args: argparse.Namespace, settings: Settings) -> int:
     if graph.status != "not_set_up" and report.revisions:  # 这本账接着主图、这一次真删了：社区版磁盘上可能还留着
         _say(args, graph_hook.purge_note(args.library, synced=graph.status in graph_hook.FINE))
     _side_after_withdraw(args, settings, purged={args.packet: report.revisions})
+    for problem in report.query_log_problems:  # 问答日志没清成的（D243 修补）：再跑一次 purge 也接着清
+        _say(args, f"没做成：{problem}")
     if report.incomplete:
         _say(args, f"{'、'.join(report.incomplete)}有查询正读着，整理没做完，删掉的内容可能还在空页、日志里：等查询结束再跑一次 purge")
+        return EXIT_ATTENTION
+    if report.query_log_problems:
         return EXIT_ATTENTION
     return EXIT_OK if graph.status in graph_hook.FINE else EXIT_ATTENTION
 
@@ -2108,6 +2148,27 @@ def build_parser() -> argparse.ArgumentParser:
     restore_cmd = commands.add_parser("restore-check", help="恢复核对（U2）：核清单、恢复到新目录、照撤回清单再删一遍、比巡检")
     add_restore_arguments(restore_cmd)
     restore_cmd.set_defaults(func=_cmd_restore_check)
+
+    cycle_cmd = commands.add_parser(
+        "cycle", help="按时跑的一轮（D248）：前面的程序、收件、抽取（每回封顶）、写账、同步主图，剩下的下一回接着")
+    from javmem.cycle import add_arguments as _cycle_arguments
+
+    _cycle_arguments(cycle_cmd)
+    cycle_cmd.set_defaults(func=_cmd_cycle)
+
+    schedule_cmd = commands.add_parser(
+        "schedule", help="按时跑（D248）：把一轮和提醒、巡检、备份、查版本、登录时起主图注册成计划任务，看状态")
+    from javmem.schedule.cli import add_arguments as _schedule_arguments
+
+    _schedule_arguments(schedule_cmd)
+    schedule_cmd.set_defaults(func=_cmd_schedule)
+
+    sources_cmd = commands.add_parser(
+        "sources", help="新 Bot（D256）：add 照规矩拟好区、来源登记、转换规则、身份、Bot 名单，加 --yes 才写；pending 看没登记的流")
+    from javmem.newbot import add_arguments as _sources_arguments
+
+    _sources_arguments(sources_cmd)
+    sources_cmd.set_defaults(func=_cmd_sources)
 
     drill_cmd = commands.add_parser("drill", help="演练（U2）：delete 删除演练、poison 投毒演练（只在拷贝、临时数据目录上做）")
     from javmem.drill.cli import add_arguments as _drill_arguments

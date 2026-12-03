@@ -27,6 +27,7 @@ retrieval:                   # 调试题只检索：照现在的代码重建账�
     vectors: vectors/sol-36.db     # 向量缓存（只读，拷一份用）；缺的才找本机的向量服务
     fake_embeddings: false         # true：假向量（编的小套件，CI 上没有向量服务）
     questions: questions.json      # javmem.regress.evidence 的题（format javmem-regress-questions/1）
+    queries: queries.json          # 只有编号、问话的题（只给 --stage build：建、查候选那一段不读出处；一遍跑完的不用）
     query_vectors: cache/calls.db  # 问话的向量缓存（可以不写）
     caller: test-owner             # 用哪个身份问
     embedding_model: Qwen/Qwen3-Embedding-4B
@@ -56,7 +57,7 @@ GRAPH_MODES = ("managed", "given", "off")
 TOP_KEYS = frozenset({"format", "name", "config", "gold", "retrieval", "graph", "baseline"})
 GOLD_KEYS = frozenset({"line", "env", "packets", "store", "score"})
 SCORE_KEYS = frozenset({"gold", "extra", "bridges", "review", "library"})
-RETRIEVAL_KEYS = frozenset({"line", "env", "packets", "store", "questions", "caller", "vectors", "fake_embeddings",
+RETRIEVAL_KEYS = frozenset({"line", "env", "packets", "store", "questions", "queries", "caller", "vectors", "fake_embeddings",
                             "query_vectors", "embedding_model"})
 GRAPH_KEYS = frozenset({"mode", "compose", "data", "container", "lock"})
 LOCKED = "锁定"  # 题库的锁定区（03 p3：到 U1 才跑一次）：套件里哪一样都不许指到它底下
@@ -85,7 +86,7 @@ class GoldLine:
     env: Mapping[str, str]
     packets: tuple[Path, ...]
     store: Path
-    score: Score
+    score: Score | None  # --stage build 读套件时不读这一段（是 None）
 
 
 @dataclass(frozen=True)
@@ -94,12 +95,13 @@ class RetrievalLine:
     env: Mapping[str, str]
     packets: tuple[Path, ...]
     store: Path
-    questions: Path
+    questions: Path | None  # 全的题（带出处）；--stage build 读套件时不读（是 None）
     caller: str
     vectors: Path | None = None
     fake_embeddings: bool = False
     query_vectors: Path | None = None
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
+    queries: Path | None = None  # 只有编号、问话的题：--stage build 用
 
 
 @dataclass(frozen=True)
@@ -194,8 +196,39 @@ class _Reader:
         return out
 
 
-def load_suite(path: Path) -> Suite:
-    """读套件文件。写错了报 ConfigError（说哪一项、为什么），什么都不跑。"""
+def _score_block(reader: _Reader, score: object, where: str) -> Mapping[str, object]:
+    if not isinstance(score, Mapping):
+        raise reader.fail(where, "要写 gold、extra、bridges 这几样")
+    reader.keys(score, SCORE_KEYS, where)
+    return score
+
+
+def _score(reader: _Reader, score: Mapping[str, object], where: str) -> Score:
+    return Score(
+        gold=reader.path_of(score.get("gold"), f"{where}.gold"),
+        extra=tuple(reader.path_of(item, f"{where}.extra") for item in score.get("extra") or []),
+        bridges=tuple(reader.path_of(item, f"{where}.bridges") for item in score.get("bridges") or []),
+        review=reader.optional_path(score.get("review"), f"{where}.review"),
+        library=str(score.get("library") or "test"),
+    )
+
+
+def _queries(reader: _Reader, value: object, where: str, build: bool) -> Path | None:
+    """只有编号、问话的题：build 要写、要在；别的写了只核不在锁定区（不用它）。"""
+    if value in (None, ""):
+        if build:
+            raise reader.fail(where, "--stage build 要写 queries：只有编号、问话的题（全的题带着出处，这一段不读）")
+        return None
+    return reader.path_of(value, where, must_exist=build)
+
+
+def load_suite(path: Path, *, stage: str | None = None) -> Suite:
+    """读套件文件。写错了报 ConfigError（说哪一项、为什么），什么都不跑。
+
+    stage 是 "build"（`javmem regress --stage build`：只建、查候选，D243 ①）的，金标准的 score 那一段、调试题的 questions
+    （全的题，带出处）一样都不读（写了也不看，不在也行），调试题要写 queries（只有编号、问话的题）。别的（一遍跑完、
+    `--stage score`）照全的读；queries 写了只核不在锁定区，不用。"""
+    build = stage == "build"
     reader = _Reader(path.resolve())
     import yaml
 
@@ -215,22 +248,13 @@ def load_suite(path: Path) -> Suite:
         if not isinstance(one, Mapping):
             raise reader.fail(where, "要写成一段")
         reader.keys(one, GOLD_KEYS, where)
-        score = one.get("score")
-        if not isinstance(score, Mapping):
-            raise reader.fail(f"{where}.score", "要写 gold、extra、bridges 这几样")
-        reader.keys(score, SCORE_KEYS, f"{where}.score")
+        score = None if build else _score_block(reader, one.get("score"), f"{where}.score")  # build：金标准那几样不读
         gold.append(GoldLine(
             line=str(one.get("line") or f"gold{index + 1}"),
             env=reader.env(one.get("env"), f"{where}.env"),
             packets=reader.paths(one.get("packets"), f"{where}.packets"),
             store=reader.path_of(one.get("store"), f"{where}.store"),
-            score=Score(
-                gold=reader.path_of(score.get("gold"), f"{where}.score.gold"),
-                extra=tuple(reader.path_of(item, f"{where}.score.extra") for item in score.get("extra") or []),
-                bridges=tuple(reader.path_of(item, f"{where}.score.bridges") for item in score.get("bridges") or []),
-                review=reader.optional_path(score.get("review"), f"{where}.score.review"),
-                library=str(score.get("library") or "test"),
-            ),
+            score=None if score is None else _score(reader, score, f"{where}.score"),
         ))
     retrieval = []
     for index, one in enumerate(data.get("retrieval") or []):
@@ -250,12 +274,13 @@ def load_suite(path: Path) -> Suite:
             env=reader.env(one.get("env"), f"{where}.env"),
             packets=reader.paths(one.get("packets"), f"{where}.packets"),
             store=reader.path_of(one.get("store"), f"{where}.store"),
-            questions=reader.path_of(one.get("questions"), f"{where}.questions"),
+            questions=None if build else reader.path_of(one.get("questions"), f"{where}.questions"),  # build：出处不读
             caller=caller.strip(),
             vectors=reader.optional_path(one.get("vectors"), f"{where}.vectors"),
             fake_embeddings=fake,
             query_vectors=reader.optional_path(one.get("query_vectors"), f"{where}.query_vectors"),
             embedding_model=model,
+            queries=_queries(reader, one.get("queries"), f"{where}.queries", build),
         ))
     from javmem.pipeline.extract import PRE_R_PROMPTS
 

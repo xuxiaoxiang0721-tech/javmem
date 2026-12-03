@@ -79,6 +79,10 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     check = commands.add_parser("check", help="账本该有的和图里实际的一条条比")
     check.add_argument("--fake-embeddings", action="store_true", help="关系的向量照假的算（测试的账本）")
     check.add_argument("--vectors", help="向量缓存的目录，默认数据目录下的 vectors")
+    up = commands.add_parser("up", help="登录时起主图（D248）：等 Docker 起来，照 compose 起容器，核一遍是这本账的图")
+    up.add_argument("--compose", required=True, help="主图的 compose 文件（deploy/graph-neo4j/compose.yaml 那一份）")
+    up.add_argument("--docker-desktop", metavar="程序", help="Docker 没回话就把它打开（Docker Desktop 的程序）")
+    up.add_argument("--wait", type=float, default=600.0, metavar="秒", help="最多等多少秒（Docker、图起来），默认 600")
     for sub in commands.choices.values():
         sub.add_argument("--library", required=True, choices=("prod", "test"), help="哪个库")
 
@@ -103,6 +107,10 @@ def run(args: argparse.Namespace, settings: Settings, out: Callable[[str], None]
         return EXIT_INPUT
     if args.graph_command == "status":
         return _status(settings, args.library, out)
+    if args.graph_command == "up":  # 登录时起主图（D248）：连图、核标记在 javmem.graph.up 里，要密码的那一步也在那里
+        from javmem.graph.up import run_up
+
+        return run_up(args, settings, target, out)
     try:
         target.require_password()
     except ConfigError as error:
