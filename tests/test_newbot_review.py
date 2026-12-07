@@ -126,9 +126,12 @@ def test_m2_names_that_do_not_spell_a_zone_are_refused(configs: Configs, capsys:
 
 def test_m2_plain_words_on_the_bot_list_do_not_make_two_bots_one(configs: Configs,
                                                                  capsys: pytest.CaptureFixture[str]) -> None:
-    assert add(configs, "keeper-x", "--bot", "Keeper", "--framework", "demo-chat") == 0  # Keeper 在 plain 里
-    said = capsys.readouterr().out
+    # Keeper 在 plain 里：不认成那一个 Bot，照名字开新区、新加一条。可新加的这一条和那一条有同一个写法，写不进去：D263 第 6 条
+    # 以后只打出来时就在临时目录里读一遍，报 2、不给指纹（原来给了指纹，点了头才报）
+    assert add(configs, "keeper-x", "--bot", "Keeper", "--framework", "demo-chat") == 2
+    said, err = capsys.readouterr()
     assert "区：keeper，新区" in said and "Bot 名单新加一条" in said
+    assert "读不通" in err and "这一份的指纹" not in said
 
 
 def test_m2_an_existing_zone_needs_zone_even_when_the_registry_shows_nobody(tmp_path: Path, data_dir: Path,
@@ -232,7 +235,8 @@ def test_m5_an_interrupt_while_writing_puts_everything_back(configs: Configs, mo
     assert configs.snapshot() == before
 
 
-def test_m5_a_failed_restore_goes_on_and_says_which(configs: Configs, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_m5_a_failed_restore_stops_and_says_which(configs: Configs, monkeypatch: pytest.MonkeyPatch) -> None:
+    """D263 第 1 条改了 M5 (2) 的规矩：原来一份换不回去接着换下一份，现在倒着换、换不回去就停（剩下的读得通）。"""
     before = configs.snapshot()
     draft = _draft(configs)
     real = newbot._replace_bytes
@@ -242,7 +246,7 @@ def test_m5_a_failed_restore_goes_on_and_says_which(configs: Configs, monkeypatc
         state["written"] += 1
         if state["written"] == 4:  # 写到最后一份时出错
             raise OSError("编的：写不进去")
-        if state["written"] == 5:  # 换回原样时头一份换不上
+        if state["written"] == 5:  # 换回原样时头一份换不上（倒着换：最后一份没换上，不用换，头一份是来源登记表）
             raise PermissionError("编的：被占着")
         real(path, data)
 
@@ -251,8 +255,8 @@ def test_m5_a_failed_restore_goes_on_and_says_which(configs: Configs, monkeypatc
         newbot.apply_draft(draft, configs.settings(), "20310307-091500")
     message = str(caught.value)
     assert "没换回去" in message and "拷贝" in message
-    restored = [path for path in configs.files() if path.read_bytes() == before[path]]
-    assert len(restored) == 3  # 别的照样换回去了
+    restored = [path.name for path in configs.files() if path.read_bytes() == before[path]]
+    assert restored == ["convert-1.2.yaml"]  # 停在来源登记表：前面的别名表、身份不往回换
 
 
 def test_m5_the_lexicon_is_written_first_and_the_convert_config_last(configs: Configs,

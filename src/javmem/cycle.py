@@ -56,7 +56,9 @@
    新的一份封顶），一轮自己隔一会儿再试那一段，照 schedule run 再试的那种（头一回等 1 分钟，以后一回比一回长一倍，最长 10 分钟），
    一直试到这一轮的时限（`--max-minutes`，最后一回最晚在那时候起）。到了还是写不上：说一句“抽出来的已经存下了，写账一直被
    占着，下一回接着写”，算有要看的（1）；抽取一直拿不到的：前面几遍抽出来的都写了，剩下的下一回接着抽，也是 1。
-7. **收尾：** 打一行总的；`--summary` 写成 JSON；数据目录 `logs/cycle-status.json` 记这一回（留最近 RECENT 回，记着是哪个库），
+7. **收尾：** 打一行总的；`--summary` 写成 JSON；数据目录 `logs/cycle-status.json` 记这一回（留最近 RECENT 回，记着是哪个库；
+   这一回的标签记了多少 token 是 `used`，其中照最坏估的是 `estimated`：发出去没拿到回复、接口没给用量的那几行，D284 单列，
+   封顶照旧连它一起算；有的话总的那一行也说），
    同一个库连着几回封顶还欠着照它数（说的时候分清是每回的、每天的封顶还是每回的时间太紧）；记着没收尾那几回的文件：以前
    没收尾的，这一回真跑了的（不是 3）标上说过了，说过了、until 也过了两天的清掉，这一回没收尾的留着。都只有数、编号、标签
    （还有前面的程序是哪一个），没有原文。
@@ -983,6 +985,7 @@ def _with_entry(recent: list[dict[str, object]], entry: dict[str, object]) -> li
     merged["yields"] = 1 + sum(max(1, _number(one.get("yields"))) for one in earlier)
     merged["first_yield_at"] = (earlier[-1].get("first_yield_at") or earlier[-1].get("at")) if earlier else entry.get("at")
     merged["used"] = _number(entry.get("used")) + sum(_number(one.get("used")) for one in earlier)
+    merged["estimated"] = _number(entry.get("estimated")) + sum(_number(one.get("estimated")) for one in earlier)
     kept = [one for one in recent if not any(one is other for other in earlier)]
     return (kept + [merged])[-RECENT:]
 
@@ -1000,6 +1003,8 @@ def _finish(state: _Round, data_dir: Path, started_at: datetime, clock: float, t
     except sqlite3.Error:
         queued, failed = None, None
     used = 0 if args.fake else ledger.used(tag)
+    # 其中照最坏估的（D284）：发出去没拿到回复、接口没给用量的，记账照最坏算、封顶照旧连它一起算；单列出来，看得出真花的大概多少
+    estimated = 0 if args.fake else ledger.used(tag, estimated_only=True)
     backlog_windows = state.windows.get("missing") if state.extract_runs else None
     behind = bool(state.stopped in NORMAL_STOPS and ((queued or 0) - (failed or 0) > 0 or (backlog_windows or 0) > 0))
     status_path = data_dir / "logs" / STATUS_FILE
@@ -1043,7 +1048,7 @@ def _finish(state: _Round, data_dir: Path, started_at: datetime, clock: float, t
         "seconds": seconds,
         "tag": tag,
         "budget": {"round": args.budget, "day": args.day_budget, "day_used_before": used_today, "allowed": allowed,
-                   "used": used},
+                   "used": used, "estimated": estimated},
         "stages": state.stages,
         "before": state.before,
         "received": received,
@@ -1057,7 +1062,7 @@ def _finish(state: _Round, data_dir: Path, started_at: datetime, clock: float, t
     }
     entry = {"at": iso(started_at), "library": args.library, "tag": tag, "exit": code, "stopped": state.stopped,
              "behind": behind, "transient": state.transient, "backlog_packets": queued, "backlog_windows": backlog_windows,
-             "used": used, "before": state.before}
+             "used": used, "estimated": estimated, "before": state.before}
     try:
         write_json_beside(status_path, {"format": STATUS_FORMAT, "last": summary, "recent": _with_entry(recent, entry)})
     except OSError as error:
@@ -1082,6 +1087,7 @@ def _finish(state: _Round, data_dir: Path, started_at: datetime, clock: float, t
                    else "这一回没抽")
     minutes, rest = divmod(int(seconds), 60)
     out(f"一轮完了：退出码 {code}；收进来 {received if received is not None else '?'} 个包，{window_text}，"
-        f"排着的包 {queued if queued is not None else '?'} 个，这一回用了 {used} token，"
+        f"排着的包 {queued if queued is not None else '?'} 个，这一回用了 {used} token"
+        f"{f'（其中照最坏估的 {estimated}）' if estimated else ''}，"
         f"主图 {(state.graph or {}).get('status') or '-'}，用了 {minutes} 分 {rest} 秒")
     return code

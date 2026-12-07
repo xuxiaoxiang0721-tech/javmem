@@ -1212,7 +1212,7 @@ def test_permanent_failures_are_not_called_again(store: ResultStore) -> None:
     assert run_extraction(windows, again, store, patterns=PATTERNS, options=retry).outcomes[0].status == DONE
     # 网络出错这种不算：下次照常重调
     other = windows_of(MAIL_PACKET)
-    run_extraction(other, FakeModel([SERVER] * 3), store, patterns=PATTERNS, options=OPTIONS)
+    run_extraction(other, FakeModel([SERVER] * 6), store, patterns=PATTERNS, options=OPTIONS)  # 网络出错第 6 次才放弃（D284）
     assert run_extraction(other, FakeModel(), store, patterns=PATTERNS, options=OPTIONS).outcomes[0].status == DONE
 
 
@@ -1231,3 +1231,113 @@ def test_mid_run_failure_has_its_own_exit_code(world: World, capsys: pytest.Capt
     monkeypatch.setattr(cli, "run_extraction", broken)
     assert main(["extract", "--library", "prod", "--fake"]) == 5
     assert "错误" in capsys.readouterr().err
+
+
+# ---------- 断网以后等一会儿再试（D284，H3.2） ----------
+
+
+class _ClockedModel(FakeModel):
+    """每次调用以前记下到这一次为止一共等了多少秒（slept 是假的 sleep 记下的每一段）。"""
+
+    def __init__(self, script: list[object], slept: list[float]) -> None:
+        super().__init__(script)  # type: ignore[arg-type]
+        self.slept = slept
+        self.waited: list[float] = []
+
+    def complete(self, system: str, user: str, schema: object, schema_name: str) -> ModelReply:  # type: ignore[override]
+        self.waited.append(sum(self.slept))
+        return super().complete(system, user, schema, schema_name)  # type: ignore[arg-type]
+
+
+def _gaps(model: _ClockedModel) -> list[float]:
+    """两次调用之间各等了多少秒。"""
+    return [later - earlier for earlier, later in zip(model.waited, model.waited[1:])]
+
+
+def test_network_errors_wait_longer_each_time_then_give_up(store: ResultStore) -> None:
+    """D284：连不上、服务器出错，等 15、30、60、120、120 秒再试，网络出错第 6 次这个窗口放弃（原来等 2、4 秒，6 秒就用完）。"""
+    slept: list[float] = []
+    model = _ClockedModel(["transport", "transport", "server_error", "transport", "transport", "transport"], slept)
+    result = run_extraction(windows_of(CHAT_PACKET), model, store, patterns=PATTERNS,
+                            options=ExtractOptions(sleep=slept.append, concurrency=1))
+    assert (result.outcomes[0].status, result.outcomes[0].attempts) == (FAILED, 6)
+    assert _gaps(model) == [15, 30, 60, 120, 120]
+    assert result.stopped is None  # 一个窗口没成，不整批停
+
+
+def test_a_short_outage_is_ridden_out(store: ResultStore) -> None:
+    """断一两分钟的：等着的时候网回来了，这个窗口照样抽成，不留到下一轮。"""
+    slept: list[float] = []
+    model = _ClockedModel(["transport", "transport", "transport"], slept)
+    result = run_extraction(windows_of(CHAT_PACKET), model, store, patterns=PATTERNS,
+                            options=ExtractOptions(sleep=slept.append, concurrency=1))
+    assert (result.outcomes[0].status, result.outcomes[0].attempts) == (DONE, 4)
+    assert _gaps(model) == [15, 30, 60]
+
+
+def test_a_reply_cut_midway_waits_before_the_one_resend(store: ResultStore, tmp_path: Path) -> None:
+    """发出去了、回复中途断了：先等再发，只再发一回；两回都照最坏记账（接口那边可能照样算了钱）。"""
+    slept: list[float] = []
+    ledger = TokenLedger(tmp_path / "ledger.csv")
+    model = _ClockedModel(["timeout", "timeout"], slept)
+    result = run_extraction(windows_of(CHAT_PACKET), model, store, patterns=PATTERNS, ledger=ledger,
+                            options=ExtractOptions(sleep=slept.append, concurrency=1))
+    assert (result.outcomes[0].status, result.outcomes[0].attempts) == (FAILED, 2)
+    assert _gaps(model) == [15]
+    assert [row["status"] for row in ledger_rows(tmp_path / "ledger.csv")] == ["transport_estimated"] * 2
+
+
+def test_a_cut_reply_then_no_connection_keeps_waiting(store: ResultStore) -> None:
+    """断在半路以后接着连不上：两种一起数着往上等，网回来了照样抽成。"""
+    slept: list[float] = []
+    model = _ClockedModel(["timeout", "transport", "transport"], slept)
+    result = run_extraction(windows_of(CHAT_PACKET), model, store, patterns=PATTERNS,
+                            options=ExtractOptions(sleep=slept.append, concurrency=1))
+    assert (result.outcomes[0].status, result.outcomes[0].attempts) == (DONE, 4)
+    assert _gaps(model) == [15, 30, 60]
+
+
+def test_a_second_cut_reply_gives_up_the_window(store: ResultStore) -> None:
+    """发出去没回音的最多两回，中间夹着连不上的也一样：第二回又断在半路就放弃（每一回都可能花了钱）。"""
+    slept: list[float] = []
+    model = _ClockedModel(["timeout", "transport", "timeout"], slept)
+    result = run_extraction(windows_of(CHAT_PACKET), model, store, patterns=PATTERNS,
+                            options=ExtractOptions(sleep=slept.append, concurrency=1))
+    assert (result.outcomes[0].status, result.outcomes[0].attempts) == (FAILED, 3)
+    assert _gaps(model) == [15, 30]
+
+
+def test_the_server_says_how_long_to_wait_up_to_two_minutes(store: ResultStore) -> None:
+    """服务器出错时说了要等多久（Retry-After）：照它和自己的等法取长的，最多 2 分钟。"""
+
+    def busy(seconds: float) -> Callable[[str, str], ModelReply]:
+        def call(system: str, user: str) -> ModelReply:
+            raise ModelError(SERVER, "HTTP 503", retry_after=seconds)
+
+        return call
+
+    slept: list[float] = []
+    model = _ClockedModel([busy(90.0), busy(3600.0), busy(5.0)], slept)
+    result = run_extraction(windows_of(CHAT_PACKET), model, store, patterns=PATTERNS,
+                            options=ExtractOptions(sleep=slept.append, concurrency=1))
+    assert result.outcomes[0].status == DONE
+    assert _gaps(model) == [90, 120, 60]  # 第三回自己的等法是 60 秒，服务器说的 5 秒短，照长的
+
+
+def test_network_wait_gives_way_to_a_stop_or_the_deadline(store: ResultStore) -> None:
+    """等的时候整批停了（Ctrl+C、致命错），或者到时间了（--max-minutes），马上不等了，不睡满两分钟。"""
+    slept: list[float] = []
+    runs: list[extract_module._Run] = []
+
+    def stop_after_one(seconds: float) -> None:
+        slept.append(seconds)
+        runs[0].halt("interrupted")
+
+    runs.append(extract_module._Run(FakeModel(), store, None, ExtractOptions(sleep=stop_after_one, concurrency=1), None))
+    runs[0].wait_network(4, None)
+    assert slept == [PATIENCE_STEP]
+    late: list[float] = []
+    over = extract_module._Run(FakeModel(), store, None,
+                               ExtractOptions(sleep=late.append, concurrency=1, deadline=time.monotonic() - 1), None)
+    over.wait_network(4, None)
+    assert late == []

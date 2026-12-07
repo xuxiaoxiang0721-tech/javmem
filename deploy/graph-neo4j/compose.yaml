@@ -2,7 +2,8 @@
 # 测试库的图另起一个（deploy/graph-test-neo4j/compose.yaml，D37），体检库是第 6 步的（deploy/side-neo4j/compose.yaml）。
 #
 # 起：  JAVMEM_GRAPH_NEO4J_DATA=<仓库外的数据目录> docker compose -f deploy/graph-neo4j/compose.yaml up -d
-# 停：  同样的命令把 up -d 换成 stop。用完就停，不设开机自启。
+# 停：  同样的命令把 up -d 换成 stop。测试、演练时用完就停；正式的主图一直开着，由登录时的计划任务 javmem graph up
+#       起（docs/deploy.md 第 8 节）。这里照旧不设开机自启：Docker 起来以前起不了，graph up 会等它。
 #
 # - 镜像用本机已有的，不从网上拉（pull_policy: never）。钉着指纹（U2 甲，D205 ⑩）：三份 compose 和 CI 一字不差
 #   （tests/test_pins.py 钉着），是 5.26.32（10-21 的那一个）。标签 5.26-community 会跟着小版本走，钉了指纹以后只认指纹。

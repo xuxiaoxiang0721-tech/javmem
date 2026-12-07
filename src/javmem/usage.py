@@ -88,12 +88,15 @@ class TokenLedger:
                     out["response_model"] = values[len(header)] if len(values) > len(header) else ""
                 yield out
 
-    def used(self, tag: str | None = None) -> int:
-        """记下的输入加输出，tag 给了就只算这个标签的。"""
+    def used(self, tag: str | None = None, *, estimated_only: bool = False) -> int:
+        """记下的输入加输出，tag 给了就只算这个标签的。estimated_only：只算照估计记的那几行（结果是 `…_estimated`：发出去
+        没拿到回复、接口没给用量的，照“输入的估计加一次最多的输出”记，D284 要单列）。"""
         with self._lock:
             total = 0
             for row in self.rows():
                 if tag is not None and row.get("tag") != tag:
+                    continue
+                if estimated_only and not str(row.get("status") or "").endswith("_estimated"):
                     continue
                 for name in ("input_tokens", "output_tokens"):
                     try:

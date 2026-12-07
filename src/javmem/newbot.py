@@ -30,10 +30,12 @@
 报 2，打出要手动加的那几行。别名表、身份配置没配的（终端没从部署的启动脚本跑），--yes 报 2：不然只写一半；别名表有 Bot 名单、
 主人的名字没配的也一样：不然核不了主人的名字和 Bot 名单撞没撞（D62）。
 写进去以前，先把四份改好的样子放进临时目录，照 javmem 自己的读法读一遍（来源登记表、转换配置、别名表连同 D92、身份）：
-读不通就一份都不动。读得通再写：每份在旁边留一份原样的拷贝（.bak-日子-时分秒），照“停在哪一步都读得通”的先后换上
-（别名表、身份、来源登记表、转换配置）；换不上（Windows 上被别的程序开着）隔一会儿再试几回；换上的那一份照原来那一份的
-权限（Windows 上用 ReplaceFileW，POSIX 上照原来的权限位）。中途出了任何事（连 Ctrl+C），每一份都试着换回原样，换不回去的
-说清是哪几份、拷贝在哪。成了把单子上那一条划掉（划不掉只提醒一句：小帮手下一回会自己划）。
+读不通就一份都不动。只打出来的那一遍也这样读一遍，读不通的不给指纹（D263 第 6 条）。读得通再写：每份在旁边留一份原样的
+拷贝（.bak-日子-时分秒），拿拷贝再核一遍拟好以后没被改过（D263 第 2 条），照“停在哪一步都读得通”的先后换上（别名表、身份、
+来源登记表、转换配置）；换不上（Windows 上被别的程序开着）隔一会儿再试几回；换上的那一份照原来那一份的权限（Windows 上用
+ReplaceFileW，POSIX 上照原来的权限位）。中途出了任何事（连 Ctrl+C），倒着换回原样（D263 第 1 条）：本来就是原样的不用换，
+哪一份换不回去就停，剩下的是写的先后里的一截前缀，读得通；说清是哪几份、拷贝在哪。成了把单子上那一条划掉（划不掉只提醒
+一句：小帮手下一回会自己划）。
 """
 
 from __future__ import annotations
@@ -1125,15 +1127,31 @@ def _check_before(draft: Draft, settings: Settings) -> None:
         _check_after(draft, checking, place(draft.convert_path))
 
 
+def _same_bytes(path: Path, backup: Path) -> bool:
+    """这一份现在和原样的拷贝一字不差（读不了的当不一样）。"""
+    try:
+        return path.read_bytes() == backup.read_bytes()
+    except OSError:
+        return False
+
+
 def _restore(backups: Sequence[tuple[FileChange, Path]]) -> list[str]:
-    """每一份都试着换回原样，换不回去的记下来接着试下一份（审阅 M5 (2)）。回换不回去的那几份。"""
-    failed = []
-    for change, backup in backups:
+    """倒着换回原样（D263 第 1 条）。写的先后是“停在哪一步都读得通”，所以倒着换，哪一份换不回去就停：剩下的是写的先后里的
+    一截前缀，照样读得通。原来一份不行接着换下一份（审阅 M5 (2)），剩下的可能正好是“来源登记了、Bot 名单里没有”那种读不通的。
+    内容本来就是原样的（没换上的）不用换：不然一份没动过、又换不上的会挡住真换上了的那几份。回没换回去的那几份：头一份是换不
+    回去的，后面是为了剩下的读得通没再往回换的。"""
+    for index in range(len(backups) - 1, -1, -1):
+        change, backup = backups[index]
+        if _same_bytes(change.path, backup):
+            continue
         try:
             _replace_bytes(change.path, backup.read_bytes())
-        except BaseException as error:  # noqa: BLE001 - 一份换不回去，别的照样换
-            failed.append(f"{change.path.name}（{type(error).__name__}，原样的拷贝在 {backup}）")
-    return failed
+        except BaseException as error:  # noqa: BLE001 - 换不回去就停，连 Ctrl+C
+            left = [f"{change.path.name}（{type(error).__name__}，原样的拷贝在 {backup}）"]
+            left += [f"{earlier.path.name}（为了剩下的读得通没再往回换，原样的拷贝在 {copy}）"
+                     for earlier, copy in reversed(backups[:index]) if not _same_bytes(earlier.path, copy)]
+            return left
+    return []
 
 
 def apply_draft(draft: Draft, settings: Settings, stamp: str) -> list[Path]:
@@ -1154,6 +1172,10 @@ def apply_draft(draft: Draft, settings: Settings, stamp: str) -> list[Path]:
             backup = _backup_name(change.path, stamp)
             shutil.copy2(change.path, backup)
             backups.append((change, backup))
+        # 在临时目录里读一遍的那几秒里别人改了的（D263 第 2 条）：拿留下的拷贝再和拟好时的原文比一遍，对不上一份都不换
+        for change, backup in backups:
+            if backup.read_bytes().decode("utf-8", errors="replace") != change.old_text:
+                raise ConfigError(f"{change.path.name} 在拟好以后被改过：一份都没写，再跑一遍")
         for change in ordered:
             _replace_bytes(change.path, (change.new_text or "").encode("utf-8"))
         _check_after(draft, settings, draft.convert_path)
@@ -1161,7 +1183,7 @@ def apply_draft(draft: Draft, settings: Settings, stamp: str) -> list[Path]:
         failed = _restore(backups)
         if failed:
             raise ConfigError(f"写到一半出错（{type(error).__name__}），换回原样时这几份没换回去：{'；'.join(failed)}。"
-                              "照括号里的拷贝手动换回去") from error
+                              "照括号里的拷贝，照列的先后一份一份手动换回去（每换一份都读得通）") from error
         raise
     return [backup for _, backup in backups]
 
@@ -1259,6 +1281,12 @@ def run(args: argparse.Namespace, settings: Settings, *, out: Out = print, stamp
 
     draft = make_draft(args, settings)
     _show(draft, out)
+    if not args.yes and not draft.missing and all(change.new_text is not None for change in draft.changes):
+        # 只打出来的这一遍也先在临时目录里读一遍（D263 第 6 条、m32 第 11 条）：读不通的不给指纹，免得点了头才知道
+        try:
+            _check_before(draft, settings)
+        except ConfigError as error:
+            raise ConfigError(f"拟好的这一份在临时目录里读不通（{error}）：不给指纹，什么都没写") from None
     seen = fingerprint(draft)
     if not args.yes:
         out(f"这一份的指纹：{seen}（看过没问题，再跑一遍加上 --yes --confirm {seen} 写进配置）")

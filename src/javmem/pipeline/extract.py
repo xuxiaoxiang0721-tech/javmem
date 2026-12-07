@@ -542,13 +542,18 @@ class ExtractOptions:
     limit: int | None = None  # 这次最多新调几个窗口
     concurrency: int = 2
     rate_limit_retries: int = 6
-    transport_retries: int = 2
+    transport_retries: int = 5  # 网络出错（连不上、服务器出错、发出去没回音，几种一起数）以后最多再试几次（D284）
     format_retries: int = 1
-    backoff_base: float = 2.0
+    backoff_base: float = 2.0  # 限流时自己往上翻的等法
     backoff_cap: float = 60.0
     stop_after_transport_failures: int = 3  # 连着几个窗口都网络出错，就停下
     stop_after_rate_limited_windows: int = 3  # 连着几个窗口重试完了还是限流，就停下
-    timeout_retries: int = 1  # 等回复超时的，只再试一次：接口那边多半照样算了钱
+    timeout_retries: int = 1  # 发出去没回音的（等超时、回复中途断了），只再发一回：接口那边多半照样算了钱
+    # 网络出错以后等多久再试（D284，H3.2）：这个窗口第 n 次网络出错，等 network_wait 乘 2 的 n-1 次方秒，最多 network_cap 秒；
+    # 服务器说了要等多久的（Retry-After）取长的，也最多 network_cap。代理隔几分钟掉一回、一回一两分钟：等 15、30、60、120、
+    # 120 秒，一个窗口挺得过约 6 分钟的断网（原来等 2、4 秒，一阵断网 6 秒就用完，连着 3 个窗口没成整批停下）
+    network_wait: float = 15.0
+    network_cap: float = 120.0
     # Flex 资源不够（不收钱）：D169 定的是等，不改用标准价。几个请求一起等，30、60、120 秒往上翻，一回最多 10 分钟；
     # 一个窗口最多再等 8 回，连着 3 个窗口等完了还是没资源，整批停。资源一直不回来时，一个窗口要等 45 分钟到一个半小时
     # （头一个最短；同时两路时等的时间翻得快），到整批停最多约 4 小时
@@ -807,6 +812,22 @@ class _Run:
                 self.stopped = reason
         self.stop.set()
 
+    def wait_network(self, count: int, hint: float | None) -> None:
+        """网络出错以后等一会儿再试（D284）：这个窗口第 count 次网络出错，等 network_wait 乘 2 的 count-1 次方秒，最多 network_cap；
+        服务器说了要等多久的（hint）取长的，也最多 network_cap。几秒一段地等（PATIENCE_STEP），整批停了（Ctrl+C、致命错）、
+        到时间了（--max-minutes）就不等了：回到循环开头照旧先核 blocked()，不会再发。睡了多久自己数着，sleep 是假的也会停。"""
+        options = self.options
+        delay = min(options.network_wait * 2 ** min(count - 1, 30), options.network_cap)
+        if hint is not None and math.isfinite(hint):
+            delay = max(delay, min(hint, options.network_cap))
+        waited = 0.0
+        while waited < delay and not self.stop.is_set():
+            if options.deadline is not None and time.monotonic() >= options.deadline:
+                return
+            step = min(delay - waited, PATIENCE_STEP)
+            options.sleep(step)
+            waited += step
+
     def run_options(self, **fields: object) -> dict[str, object]:
         """记进结果库 runs 的这一次运行的选项。走 Flex 跑的记着要的那一档：结果的键不变，靠它分得清（D169）。"""
         described = {**self.options.describe(), **fields}
@@ -914,7 +935,7 @@ class _Run:
                 self.budget.settle(pending, 0)
 
     def _work(self, window: Window, rendered: _Request, key: str, outcome: WindowOutcome) -> WindowOutcome:
-        rate = transport = formats = timeouts = unavailable = 0
+        rate = network = formats = timeouts = unavailable = 0
         options = self.options
         while True:
             if self.blocked(outcome):
@@ -952,16 +973,19 @@ class _Run:
                 self.record(window, key, outcome.attempts, status, error.detail, charged, elapsed,
                             tier=getattr(error, "service_tier", None), response_model=getattr(error, "response_model", None))
                 outcome.usage = outcome.usage + charged
-                if error.timeout:
-                    # 发出去了、没拿到回复：只再试一次；还不行算一次网络出错，连着几个窗口这样就整批停下
-                    timeouts += 1
-                    if timeouts <= options.timeout_retries:
+                if error.timeout or error.kind in (SERVER, TRANSPORT):
+                    # 网络出错（D284）：连不上、服务器出错，还有发出去了、没拿到回复的（上面照最坏记了账），几种一起数，照第几次
+                    # 等一会儿再试；没拿到回复的只再发一回。超过了这个窗口放弃，连着几个窗口这样就整批停下
+                    network += 1
+                    timeouts += 1 if error.timeout else 0
+                    if network <= options.transport_retries and timeouts <= options.timeout_retries:
+                        self.wait_network(network, error.retry_after)
                         continue
                     with self.lock:
                         self.transport_streak += 1
                         streak = self.transport_streak
                     if streak >= options.stop_after_transport_failures:
-                        self.halt(f"{error.kind}: 连着 {streak} 个窗口拿不到回复")
+                        self.halt(f"{error.kind}: 连着 {streak} 个窗口{'拿不到回复' if error.timeout else '出错'}")
                     return outcome
                 if error.fatal:
                     self.halt(f"{error.kind}: {error.detail}" if error.detail else error.kind)
@@ -990,17 +1014,6 @@ class _Run:
                         streak = self.rate_streak
                     if streak >= options.stop_after_rate_limited_windows:
                         self.halt(f"{RATE_LIMIT}: 连着 {streak} 个窗口一直限流")
-                    return outcome
-                if error.kind in (SERVER, TRANSPORT):
-                    transport += 1
-                    if transport <= options.transport_retries:
-                        options.sleep(min(options.backoff_base * 2 ** (transport - 1), options.backoff_cap))
-                        continue
-                    with self.lock:
-                        self.transport_streak += 1
-                        streak = self.transport_streak
-                    if streak >= options.stop_after_transport_failures:
-                        self.halt(f"{error.kind}: 连着 {streak} 个窗口出错")
                     return outcome
                 return outcome  # 模型拒绝回答、窗口太长、内容被挡，重试也一样
             self.pending.pop(window.window_id, None)

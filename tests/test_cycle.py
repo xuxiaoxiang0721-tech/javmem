@@ -375,3 +375,44 @@ def test_whole_round_with_fake_model(world: World, tmp_path: Path) -> None:
     assert found["received"] == 0
     recent = status(world)["recent"]
     assert len(recent) == 2 and all(one["exit"] == 0 for one in recent)  # type: ignore[union-attr, index]
+
+
+# ---------- 照最坏估的单列（D284，H3.2） ----------
+
+
+def test_worst_case_estimates_are_listed_apart(world: World, at_now: Settings) -> None:
+    """D284：发出去没拿到回复、接口没给用量的，记账照最坏估（结果是 …_estimated）。一轮的摘要、状态文件都单列这一块，
+    封顶照旧连它一起算（used 里照样有）；别的标签（本机的、向量的）不算进来。"""
+    ledger = TokenLedger(world.data / "logs" / "token-ledger.csv")
+    tag = "cycle-prod-20310304-063002"
+
+    def extract(args: Sequence[str]) -> tuple[int, dict[str, object]]:
+        ledger.append(ledger_row(tag, 700))
+        ledger.append({**ledger_row(tag, 300), "status": "transport_estimated", "output_tokens": 8000})
+        ledger.append({**ledger_row(tag, 50), "status": "ok_estimated"})
+        ledger.append({**ledger_row(f"{tag}-b4", 900), "status": "transport_estimated"})
+        return 0, ok_extract()
+
+    summary = world.data.parent / "round-summary.json"
+    code, said = run(at_now, Stages(extract=extract, write=(0, ok_write())), summary=str(summary))
+    assert code == 0
+    last = status(world)["last"]
+    assert last["budget"]["used"] == 9050 and last["budget"]["estimated"] == 8350  # type: ignore[index]
+    assert status(world)["recent"][-1]["estimated"] == 8350  # type: ignore[index]
+    assert json.loads(summary.read_text(encoding="utf-8"))["budget"]["estimated"] == 8350
+    assert "这一回用了 9050 token（其中照最坏估的 8350）" in said[-1]
+
+
+def test_a_round_without_estimates_says_zero_and_the_last_line_stays(world: World, at_now: Settings) -> None:
+    """没有照最坏估的：单列的数写 0，最后那一行和以前一字不差。"""
+    ledger = TokenLedger(world.data / "logs" / "token-ledger.csv")
+
+    def extract(args: Sequence[str]) -> tuple[int, dict[str, object]]:
+        ledger.append(ledger_row("cycle-prod-20310304-063002", 700))
+        return 0, ok_extract()
+
+    code, said = run(at_now, Stages(extract=extract, write=(0, ok_write())))
+    assert code == 0
+    assert status(world)["last"]["budget"]["estimated"] == 0  # type: ignore[index]
+    assert status(world)["recent"][-1]["estimated"] == 0  # type: ignore[index]
+    assert "这一回用了 700 token，" in said[-1] and "照最坏估的" not in said[-1]

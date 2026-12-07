@@ -52,9 +52,11 @@ def _vault(tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> C
 def test_m1_a_stream_id_is_not_matched_against_display_names(configs: Configs,
                                                               capsys: pytest.CaptureFixture[str]) -> None:
     """流 gardenkeeper 去掉空格、不分大小写和显示名 Garden Keeper 一样，Bot 的名字却不相干：不认成同一个 Bot。"""
-    assert add(configs, "gardenkeeper", "--bot", "Weather Kiosk", "--framework", "demo-chat") == 0
-    said = capsys.readouterr().out
+    # 新加的那一条（gardenkeeper）和 Garden Keeper 那一条有同一个写法，写不进去：D263 第 6 条以后只打出来时就读一遍，报 2、不给指纹
+    assert add(configs, "gardenkeeper", "--bot", "Weather Kiosk", "--framework", "demo-chat") == 2
+    said, err = capsys.readouterr()
     assert "区：weather-kiosk，新区" in said and "Bot 名单新加一条：gardenkeeper" in said
+    assert "读不通" in err and "这一份的指纹" not in said
 
 
 def test_m1_a_wide_identity_is_not_borrowed_by_name(tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch,

@@ -83,7 +83,7 @@ export JAVMEM_DATA_DIR=$d/data JAVMEM_SOURCES_FILE=$d/config/sources.yaml JAVMEM
 ## 真用起来
 
 1. **配置**（真实的配置放仓库外，格式照演示目录里 `config/` 那几份）：来源登记 `JAVMEM_SOURCES_FILE`（谁能投包）、身份 `JAVMEM_ACCESS_FILE`（谁能看什么）、主人的名字 `JAVMEM_OWNER_FILE`（正式写账要设）、别名表 `JAVMEM_LEXICON_FILE`（可选）、时区 `JAVMEM_TIMEZONE`、数据目录 `JAVMEM_DATA_DIR`。
-2. **模型：** 抽取要一个 OpenAI 兼容的接口（`JAVMEM_LLM_BASE_URL`、`JAVMEM_LLM_API_KEY`、`JAVMEM_LLM_MODEL`），事实的向量要一个 OpenAI 兼容的 `/embeddings`（`JAVMEM_EMBEDDING_BASE_URL` 这几样，可以是本机的服务）。密钥只放环境变量，javmem 不打印、不写文件。提示词的版本和别的设置见开发说明“配置”那一节；换模型、换提示词以前，先拿自己的数据量一遍。
+2. **模型：** 抽取要一个 OpenAI 兼容的接口（`JAVMEM_LLM_BASE_URL`、`JAVMEM_LLM_API_KEY`、`JAVMEM_LLM_MODEL`），事实的向量要一个 OpenAI 兼容的 `/embeddings`（`JAVMEM_EMBEDDING_BASE_URL` 这几样，可以是本机的服务）。密钥只放环境变量，javmem 不打印、不写文件。提示词的版本和别的设置见开发说明“配置”那一节；正式该配哪一套提示词、开不开判断 C 和认人认事，见 [docs/deploy.md](docs/deploy.md) 第 4 节（什么都不配的是老的默认，不是量过的配法）。换模型、换提示词以前，先拿自己的数据量一遍。
 3. **跑：**
 
    ```bash
@@ -114,6 +114,8 @@ Bot 的 MCP 客户端起 `javmem serve`（stdio，不开端口），身份写在
         "JAVMEM_ACCESS_FILE": "/srv/javmem/config/access.yaml",
         "JAVMEM_LEXICON_FILE": "/srv/javmem/config/lexicon.yaml",
         "JAVMEM_TIMEZONE": "+08:00",
+        "JAVMEM_EMBEDDING_BASE_URL": "http://127.0.0.1:8091/v1",
+        "JAVMEM_EMBEDDING_MODEL": "Qwen/Qwen3-Embedding-4B",
         "JAVMEM_CALLER": "desk-bot"
       }
     }
@@ -121,7 +123,9 @@ Bot 的 MCP 客户端起 `javmem serve`（stdio，不开端口），身份写在
 }
 ```
 
-**身份靠部署：** stdio 的查询服务跑在 Bot 的系统用户下，Bot 要是改得了自己的 MCP 配置、读得到数据目录，就绕得过身份。现在这一版只给信得过的 Bot 用，见 [docs/security.md](docs/security.md) 第 1 节。
+**主图的密码、向量服务也要给它：** 不给主图的密码（`JAVMEM_GRAPH_NEO4J_PASSWORD`，主图不在默认的本机端口上的还有 `JAVMEM_GRAPH_NEO4J_URI`），`memory_search` 只查账本（结果里 `degraded: ["graph"]`）；不给向量服务（上面那两行），主图那一路不走向量。密码能不写进这个文件就不写：MCP 客户端起它时带着自己的环境的，设在这个用户的环境变量里就够了；客户端不带环境的，只能写进 `env`，这份配置就要和密码一样管着。
+
+**身份靠部署：** stdio 的查询服务跑在 Bot 的系统用户下，Bot 要是改得了自己的 MCP 配置、读得到数据目录，就绕得过身份。现在这一版只给信得过的 Bot 用，见 [docs/security.md](docs/security.md) 第 1 节。身份改了名的，Bot 这边的 `JAVMEM_CALLER` 要跟着改，见 [docs/deploy.md](docs/deploy.md) 第 3 节。
 
 ## 数据往哪去
 
