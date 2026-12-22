@@ -17,11 +17,11 @@ from test_share_fact import share
 from test_share_follow import DESK_ID, PRIVATE_DESK, general_sees, open_share_reviews, shared, state
 from test_write import l3_fact, write
 
-from javmem.cli import main
-from javmem.pipeline.window import Window
-from javmem.review import ReviewError, decide
-from javmem import withdraw as withdraw_module
-from javmem.withdraw import purge, unwithdraw, withdraw
+from javmem.application.governance import withdraw as withdraw_module
+from javmem.application.governance.review import ReviewError, decide
+from javmem.application.governance.withdraw import purge, unwithdraw, withdraw
+from javmem.domain.extraction.window import Window
+from javmem.interfaces.commands.cli import main
 
 AGAIN = "老周十二月起是示例物流的人。"
 AGAIN_ID = "2026-12-09_2330_desk-bot"

@@ -10,17 +10,17 @@ from pathlib import Path
 import pytest
 from helpers import World
 from scope_world import NARROW, NOTHING, PAY, PEOPLE, WIDE, chat, followed, new_world, scope_of, take
-from test_relcheck import BANK, ZHOU, relation
 from test_relations_write import bank_extract
+from test_relcheck import BANK, ZHOU, relation
 from test_write import write
 
-from javmem.decisions import export_decisions, import_decisions
-from javmem.ledger import open_ledger
-from javmem.pipeline.window import Window
-from javmem.query.tools import memory_search
-from javmem.review import decide, freeze, open_items
-from javmem.withdraw import export_records, withdraw
-from javmem.zh import segment
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.review import decide, freeze, open_items
+from javmem.application.governance.withdraw import export_records, withdraw
+from javmem.application.query.tools import memory_search
+from javmem.domain.extraction.window import Window
+from javmem.domain.language import segment
+from javmem.infrastructure.storage.ledger import open_ledger
 
 DAY, OTHER_DAY = "2031-03-07", "2031-03-08"
 BANK_LINE, NAMES_LINE = "X1 票据在海港银行。", "小周在海港银行上班。"

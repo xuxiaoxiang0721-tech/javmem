@@ -15,8 +15,8 @@ import pytest
 from helpers import World, build_packet
 from test_write import deliver, l3_fact, write
 
-from javmem.pipeline.window import Window
-from javmem.withdraw import withdraw
+from javmem.application.governance.withdraw import withdraw
+from javmem.domain.extraction.window import Window
 
 ZHOU = {"key": "e1", "mention": "老周", "name": "周建华", "type": "人"}
 FIRST, SECOND = "2031-03-07_2330_desk-bot", "2031-03-08_2330_desk-bot"

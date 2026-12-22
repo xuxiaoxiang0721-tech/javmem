@@ -21,9 +21,9 @@ import pytest
 from helpers import World
 from test_write import day_packet, deliver
 
-from javmem import llm
-from javmem.cli import main
-from javmem.withdraw import withdraw
+from javmem.application.governance.withdraw import withdraw
+from javmem.infrastructure.models import llm
+from javmem.interfaces.commands.cli import main
 
 
 def judgments(world: World) -> list[dict[str, object]]:
@@ -97,7 +97,7 @@ def test_merge_card_with_a_withdrawal_while_it_waits(world: World, tmp_path: Pat
 
 def test_withdrawal_while_extraction_waits_for_the_model_is_refused(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """抽取等模型的时候去撤回：撤回拿不到结果库的锁，说忙，什么都不动（抽取一直拿着结果库的锁）；抽完再撤，清干净。"""
-    from javmem.pipeline.store import StoreBusy
+    from javmem.infrastructure.storage.store import StoreBusy
 
     deliver(world, day_packet("2031-03-07", "我：样品 3 箱今天到了。"))
     packet = "2031-03-07_2330_desk-bot"

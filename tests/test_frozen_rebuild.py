@@ -22,10 +22,10 @@ from test_relcheck import BANK, NOTE, relation
 from test_withdraw_review import rebuilt_world
 from test_write import checked_items, day_packet, deliver, write
 
-from javmem.decisions import export_decisions, import_decisions
-from javmem.pipeline.verify import Checked
-from javmem.pipeline.write import LedgerWriter
-from javmem.review import decide, freeze
+from javmem.application.extraction.verify import Checked
+from javmem.application.extraction.write import LedgerWriter
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.review import decide, freeze
 
 FIRST = day_packet("2026-11-01", "我：X1 票据在海港银行。")
 LEFT = day_packet("2026-11-05", "desk-bot：X1 票据从海港银行转走了。")

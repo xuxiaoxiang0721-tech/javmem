@@ -30,12 +30,12 @@ from test_share_fact import ask, ids, share
 from test_share_follow import DESK_ID, LATER, later_extract
 from test_write import write
 
-from javmem import share as sharing
-from javmem.pipeline.write import _DECISIONS
-from javmem.query.tools import memory_search
-from javmem.raw import raw_search
-from javmem.review import open_items
-from javmem.withdraw import purge, unwithdraw, withdraw
+from javmem.application.extraction.write import DECISIONS
+from javmem.application.governance import share as sharing
+from javmem.application.governance.review import open_items
+from javmem.application.governance.withdraw import purge, unwithdraw, withdraw
+from javmem.application.query.raw_search import raw_search
+from javmem.application.query.tools import memory_search
 
 LATER_ID = "2026-12-09_2330_desk-bot"  # 后来那一包（同一个人换了工作单位）
 AGAIN_ID = "2026-12-09_0930_desk-bot"  # 又一包说了原条那一句
@@ -200,7 +200,7 @@ def do_purge(world: World) -> bool:
 def decider(choice: str) -> Event:
     def do(world: World) -> bool:
         for review_id, kind in open_share_reviews(world):
-            if choice in _DECISIONS.get(kind, ()):
+            if choice in DECISIONS.get(kind, ()):
                 if DRY:
                     return True
                 sharing.decide(world.settings, "prod", review_id, choice)

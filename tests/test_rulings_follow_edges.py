@@ -8,7 +8,7 @@ from helpers import World
 from test_repeats import clock  # noqa: F401
 from test_withdrawn_facts import run
 
-from javmem.pipeline.write import LedgerWriter
+from javmem.application.extraction.write import LedgerWriter
 
 
 def test_an_empty_group_with_an_old_ruling_does_not_crash(world: World, clock) -> None:  # noqa: ANN001, F811

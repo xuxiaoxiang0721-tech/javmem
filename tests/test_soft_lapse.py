@@ -15,11 +15,11 @@ from test_relations_soft_edges import rebuilt_world
 from test_soft_answer_holds import KINDS, live, run
 from test_write import write
 
-from javmem.audit import describe, packet_trail
-from javmem.cli import main
-from javmem.patrol import patrol_report
-from javmem.review import decide, lapsed_line
-from javmem.withdraw import unwithdraw, withdraw
+from javmem.application.governance.audit import describe, packet_trail
+from javmem.application.governance.review import decide, lapsed_line
+from javmem.application.governance.withdraw import unwithdraw, withdraw
+from javmem.application.operations.patrol import patrol_report
+from javmem.interfaces.commands.cli import main
 
 P1, P3, P5 = (f"2026-11-{day:02d}_2330_desk-bot" for day in (1, 3, 5))
 

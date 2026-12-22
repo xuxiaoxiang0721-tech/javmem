@@ -14,9 +14,9 @@ from spotter import SpotModel, extract_into_store
 from test_merging import STANDARD, TYPO, ledger_view
 from test_write import day_packet
 
-from javmem.cli import main
-from javmem.pipeline.merge import entity_id_of, name_key
-from javmem.zh import lexicon as lex
+from javmem.domain.extraction.merge import entity_id_of, name_key
+from javmem.domain.language import lexicon as lex
+from javmem.interfaces.commands.cli import main
 
 TABLE = [
     ("柏廷舟", [("柏廷舟", "人", "柏廷舟")]),

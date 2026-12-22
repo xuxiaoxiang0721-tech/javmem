@@ -1,10 +1,10 @@
 name: CI
 
 # 在两条长期分支上跑；合进 dev 之前想先看 CI 的（改了 ci.yml、锁文件、要真 Neo4j 的测试这类），
-# 把分支另推一份到 ci/ 开头的名字（比如 ci/u2-a），也跑（U2 甲）。别的分支推上去不跑，省 CI 的分钟。
-# ubuntu 那一个每回都跑；windows 那三份只在 main 和 ci/ 开头的分支上跑，平时推 dev 只跑 ubuntu
-# （主人 12-14 定的，D335：Windows 机器的分钟扣额度时按两倍算）
+# 把分支另推一份到 ci/ 开头的名字（比如 ci/u2-a），也跑（U2 甲）。别的分支推上去不跑，省 CI 的分钟
 on:
+  pull_request:
+    branches: [main, dev]
   push:
     branches: [main, dev, "ci/**"]
 
@@ -33,8 +33,7 @@ jobs:
         run: |
           python -m pip install --require-hashes --no-deps -r requirements/dev.txt
           python -m pip install --no-deps --no-build-isolation -e .
-          python -m pip install --no-deps --no-build-isolation -e extra
-          python -c "import javmem; assert javmem.EXTRA, '额外那一份没接上'"
+          python -c "from javmem.interfaces.commands.cli import main; from javmem.evaluation.examples.demo import default_source; assert default_source().is_dir()"
       # 照 README 跑一遍不要密钥的演示（U3 戊，11-20）：两种机器都跑（windows 那三份各跑一遍），空的 Windows 上 README 那一圈也走一遍；
       # 以后 Windows 上的演示坏了也有东西拦着。输出放 runner 的临时目录；不给任何密钥（演示自己也去掉所有 JAVMEM_*）
       - name: 演示
@@ -45,6 +44,17 @@ jobs:
       # 不给 NEO4J_AUTH，测试开头改默认密码，密码每次随机生成，日志里遮住。
       # 镜像钉指纹（U2 甲，D205 ⑩），和三份 compose 一字不差（tests/test_pins.py 钉着）：5.26.32，10-21 的那一个，本机用的就是它。
       # 原来写 neo4j:5.26-community 跟着标签走，11-12 起拉的是 5.26.33，和本机对不上。升级：四处一起换，主图整张重建、跑一遍回归
+      - name: 代码规范、分层和历史问题基线
+        shell: bash
+        run: |
+          python -m pip install --require-hashes --no-deps -r requirements/quality.txt
+          python -m ruff format --check src tools
+          python -m ruff check src tools
+          python -m ruff check tests --select I
+          python -m mypy --strict tools/check_quality.py tools/check_architecture.py
+          python tools/check_architecture.py
+          lint-imports --no-cache
+          python tools/check_quality.py
       - name: 起一个 Neo4j（只 ubuntu）
         run: |
           docker run -d --name neo4j -p 127.0.0.1:7687:7687 -p 127.0.0.1:7474:7474 \
@@ -65,7 +75,7 @@ jobs:
   # Windows 机器只有 2 个 CPU，整套一台串着跑要 90 到 120 分钟）。按文件分（tests/ci_parts.py，每个文件估的秒数在
   # tests/ci_part_seconds.json），三份合起来正好是全部
   windows:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci/')
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci/')
     strategy:
       fail-fast: false
       matrix:
@@ -90,8 +100,7 @@ jobs:
         run: |
           python -m pip install --require-hashes --no-deps -r requirements/dev.txt
           python -m pip install --no-deps --no-build-isolation -e .
-          python -m pip install --no-deps --no-build-isolation -e extra
-          python -c "import javmem; assert javmem.EXTRA, '额外那一份没接上'"
+          python -c "from javmem.interfaces.commands.cli import main; from javmem.evaluation.examples.demo import default_source; assert default_source().is_dir()"
       - name: 演示
         shell: bash
         run: javmem demo --to "$RUNNER_TEMP/javmem-demo"

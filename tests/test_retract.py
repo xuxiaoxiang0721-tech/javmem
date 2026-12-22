@@ -12,12 +12,11 @@ from pathlib import Path
 import pytest
 from helpers import SHANGHAI, World, build_packet
 
-from javmem import retract
-from javmem.cli import main
-from javmem.pipeline.write import WriteLock
-from javmem.raw import sentence_hash
-from javmem.raw.index import MOVED_CAUSE
-from javmem.withdraw import export_records, purge, unwithdraw, withdraw
+from javmem.application.extraction.write import WriteLock
+from javmem.application.governance import retract
+from javmem.application.governance.withdraw import export_records, purge, unwithdraw, withdraw
+from javmem.infrastructure.storage.raw_index import MOVED_CAUSE, sentence_hash
+from javmem.interfaces.commands.cli import main
 
 A = "2026-11-08_2330_desk-bot"
 B = "2026-11-09_2330_desk-bot"
@@ -85,7 +84,7 @@ def queue(world: World, folder: str = "") -> list[str]:
 
 
 def kinds(world: World, at: datetime = NOW) -> list[str]:
-    from javmem.patrol import patrol_report
+    from javmem.application.operations.patrol import patrol_report
 
     return sorted(item.kind for item in patrol_report(world.at(at).settings).items if item.kind.startswith("retract_"))
 
@@ -271,7 +270,7 @@ def test_already_named_sentences_are_not_named_again(world: World) -> None:
 def test_moved_words_are_withdrawn_without_blocking_bot_repeats(world: World) -> None:
     """批注跨来源挪了格：旧格那一份整条撤；新格还说着的那句照 MOVED_CAUSE 撤，不算点名撤回，Bot 以后原样复述不挡；真删掉的那句照旧挡
     （Bot 复述只比 8 个字以上的话）。"""
-    from javmem.withdraw import MOVED_CAUSE
+    from javmem.application.governance.withdraw import MOVED_CAUSE
 
     still, gone = "老周下周二到上海虹桥站。", "下午三点从公司出发去车站。"
     take(world, chat(A, f"我：{still}{gone}"))
@@ -447,7 +446,7 @@ def test_a_whole_withdrawn_packet_keeps_the_line_when_it_comes_back(world: World
 def test_moved_words_in_a_whole_withdrawn_packet_stay_gone_when_it_comes_back(world: World) -> None:
     """旧格那个包整包撤回着，挪了格的那条照挪走撤：这一批别处还说着的那句也记上（cause 是 moved），真删掉的照点名撤回记；以后解除整包撤回，
     两句都不回来，别的话回来（D482 第十五节第 4 条 withdraw._resolve：原来整包撤回着的 moved 不记，解除以后那句又回到旧格）。"""
-    from javmem.withdraw import MOVED_CAUSE
+    from javmem.application.governance.withdraw import MOVED_CAUSE
 
     still, gone = "老周下周二到上海虹桥站。", "下午三点从公司出发去车站。"
     take(world, chat(A, f"我：{still}{gone}", "我：别的话。"))
@@ -547,7 +546,7 @@ def test_a_line_another_live_note_still_says_is_spared_when_the_packet_comes_bac
 def test_moved_words_wait_too_and_go_as_moved_when_the_packet_comes_back(world: World) -> None:
     """等包解除撤回的那一版带着 moved（挪了格、删了重写，这一批别处还说着）：回来那一轮照 MOVED_CAUSE 撤，不算点名撤回，Bot 以后原样
     复述不挡；真删掉的照点名撤回（以前当场一律记点名撤回，D482 第十五节第 4 条、D508）。"""
-    from javmem.withdraw import MOVED_CAUSE
+    from javmem.application.governance.withdraw import MOVED_CAUSE
 
     still, gone = "老周下周二到上海虹桥站。", "下午三点从公司出发去车站。"
     take(world, chat(A, "我：别的话。"))
@@ -681,7 +680,7 @@ def test_a_rebuild_keeps_what_was_retracted(world: World, tmp_path: Path, monkey
     fresh_dir = tmp_path / "fresh"
     fresh_dir.mkdir()
     monkeypatch.setenv("JAVMEM_DATA_DIR", str(fresh_dir))
-    from javmem.config import Settings
+    from javmem.shared.runtime.config import Settings
 
     fresh = World(fresh_dir, Settings.from_env())
     withdraw(fresh.settings, "prod", records=records)
@@ -787,7 +786,7 @@ def test_a_frozen_fact_whose_line_is_retracted_asks_him(world: World) -> None:
     from test_withdrawn_facts import packet
     from test_withdrawn_facts import run as write_days
 
-    from javmem.review import freeze
+    from javmem.application.governance.review import freeze
 
     write_days(world, (1, "我：青柚那批瓷砖 12-09 到港。"))
     (fact,) = [str(row[0]) for row in world.rows("SELECT fact_id FROM facts")]

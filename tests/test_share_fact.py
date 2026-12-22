@@ -25,12 +25,12 @@ from share_world import (
     fact_of,
 )
 
-from javmem import share as sharing
-from javmem.cli import main
-from javmem.embedding import FakeEmbeddings
-from javmem.ledger import open_ledger
-from javmem.query.tools import entity_card, memory_search
-from javmem.raw import raw_search
+from javmem.application.governance import share as sharing
+from javmem.application.query.raw_search import raw_search
+from javmem.application.query.tools import entity_card, memory_search
+from javmem.infrastructure.models.embedding import FakeEmbeddings
+from javmem.infrastructure.storage.ledger import open_ledger
+from javmem.interfaces.commands.cli import main
 
 
 @pytest.fixture
@@ -189,7 +189,7 @@ def test_who_sees_the_shared_fact(world: World) -> None:
 def test_cli_preview_then_yes(world: World, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sharing, "default_embedder", lambda: FakeEmbeddings())
     fact_id = fact_of(world, "工作单位", "business")
-    monkeypatch.setattr("javmem.cli.Settings.from_env", classmethod(lambda cls, env=None: world.settings))
+    monkeypatch.setattr("javmem.interfaces.commands.cli.Settings.from_env", classmethod(lambda cls, env=None: world.settings))
     assert main(["share", "--library", "prod", "--fact", fact_id]) == 0
     out = capsys.readouterr().out
     picked = draft(world, fact_id)
@@ -277,9 +277,10 @@ def test_text_checks(world: World) -> None:
 
 
 def test_no_share_source_is_a_config_error(world: World, tmp_path: Path) -> None:
-    from javmem.config import ConfigError
-    from javmem.sources import load_registry
     from share_world import SOURCES
+
+    from javmem.domain.intake.sources import load_registry
+    from javmem.shared.runtime.config import ConfigError
 
     plain = tmp_path / "plain.yaml"
     plain.write_text(SOURCES.split("  owner-share:")[0], encoding="utf-8")
@@ -315,7 +316,7 @@ def test_resume_after_a_crash_between_steps(world: World, monkeypatch: pytest.Mo
 
 def test_merging_tool_asks_to_undo_the_share_first(world: World) -> None:
     """合并、拆开要重写牵涉这个人的窗口；共享写的说法不是从结果库来的，重写不了：先叫收回共享。"""
-    from javmem.merging import MergeError, _plan
+    from javmem.application.governance.merging import MergeError, _plan
 
     fact_id = fact_of(world, "工作单位", "business")
     report = share(world, fact_id)
@@ -350,7 +351,7 @@ def test_shared_fact_goes_into_the_graph_with_the_general_scope(world: World) ->
 
 def test_share_text_is_not_extracted_by_the_model(world: World) -> None:
     """共享以后跑一遍抽取：小包不在排队的包里，模型一次都不调。"""
-    from javmem.pipeline.batch import load_queued
+    from javmem.application.extraction.batch import load_queued
 
     share(world, fact_of(world, "工作单位", "business"))
     assert [packet.packet_id for packet in load_queued(world.settings, "prod").packets] == []
@@ -379,8 +380,8 @@ def test_taking_a_share_back_does_not_withdraw_the_words(world: World, how: str)
 
     from helpers import SHANGHAI, build_packet
 
-    from javmem.raw.said import digest, said
-    from javmem.withdraw import export_records, withdraw
+    from javmem.application.governance.withdraw import export_records, withdraw
+    from javmem.domain.intake.said import digest, said
 
     origin = fact_of(world, "工作单位", "business")
     report = share(world, origin)

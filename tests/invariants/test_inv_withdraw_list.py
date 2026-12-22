@@ -27,11 +27,11 @@ import pytest
 from helpers import World
 from test_write import day_packet, deliver
 
-from javmem.cli import main
-from javmem.ledger import migrate
-from javmem.pipeline.store import ResultStore
-from javmem.pipeline.vectors import VectorCache, vector_key
-from javmem.soft.verdicts import SoftStore
+from javmem.application.extraction.soft.verdicts import SoftStore
+from javmem.infrastructure.storage.ledger import migrate
+from javmem.infrastructure.storage.store import ResultStore
+from javmem.infrastructure.storage.vectors import VectorCache, vector_key
+from javmem.interfaces.commands.cli import main
 
 RAW, DROP, IDS, RECORD = "RAW", "DROP", "IDS", "RECORD"
 
@@ -132,7 +132,7 @@ def plain_tables(conn: sqlite3.Connection) -> set[str]:
 
 def made_by_code(root: Path) -> dict[str, set[str]]:
     """照真代码新建一套空库，每个库有哪些表。"""
-    from javmem.side.store import SideStore  # 支线在额外那一份里（减肥块 6）：用到才 import
+    from javmem.application.comparison.store import SideStore  # 支线在额外那一份里（减肥块 6）：用到才 import
 
     ledger = sqlite3.connect(":memory:", autocommit=True)
     migrate(ledger)

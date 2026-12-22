@@ -16,9 +16,9 @@ import pytest
 from helpers import World
 from test_write import day_packet, deliver
 
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.rebuild import child_env, current_packets, parse_dry_run
+from javmem.application.operations.rebuild import child_env, current_packets, parse_dry_run
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 P1 = "2026-11-01_2330_desk-bot"
 P2 = "2026-11-02_2330_desk-bot"
@@ -233,7 +233,7 @@ def test_stale_caches_do_not_bring_withdrawn_and_purged_text_back(stocked: World
 
 def test_a_transient_failure_does_not_stick(stocked: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """M2：头一回抽取一时没抽成、写账还有包在等，再跑一遍都好了：建完了就是 0，不留着头一回的“要看”。"""
-    import javmem.rebuild as rb
+    import javmem.application.operations.rebuild as rb
 
     staging = snapshot(stocked, tmp_path)
     target = tmp_path / "rebuilt"
@@ -298,7 +298,7 @@ def test_archive_conflict_copies_are_skipped(world: World, tmp_path: Path) -> No
 def test_a_crash_after_the_decision_import_keeps_its_report(stocked: World, tmp_path: Path,
                                                              monkeypatch: pytest.MonkeyPatch) -> None:
     """L1：导决定那一步跑完、记做到哪以前断了：再跑不把头一回的报告（补回来、没搬的那几条）盖掉。"""
-    import javmem.rebuild as rb
+    import javmem.application.operations.rebuild as rb
 
     ledger = stocked.settings.library("prod").db_path
     fact = q(ledger, "SELECT f.fact_id FROM facts f WHERE f.withdrawn_at IS NULL AND EXISTS (SELECT 1 FROM evidence e"
@@ -394,7 +394,7 @@ def test_a_purged_old_revision_does_not_come_back_via_stale_caches(world: World,
 
 def test_soft_verdicts_come_from_the_snapshot_not_the_stale_caches(stocked: World, tmp_path: Path) -> None:
     """第二轮 S1 乙：软变化的判定引着原话，撤回的那几句清不干净：不从早先建的那一份拷，从快照（正式库撤回时清过的）拷。"""
-    from javmem.soft.verdicts import SoftStore
+    from javmem.application.extraction.soft.verdicts import SoftStore
 
     with SoftStore(stocked.data / "soft") as soft:
         soft._conn.execute(
@@ -498,7 +498,7 @@ def test_a_scrub_stopped_halfway_still_forgets_a_purged_revision_on_rerun(world:
                                                                           monkeypatch: pytest.MonkeyPatch) -> None:
     """新-1：清结果库删完窗口、还没忘学来的名字就停了（盘满、被杀）。再跑时要清的那几版照快照导出的撤回记录算，不照结果库
     里剩下的窗口现算（窗口已经删了，现算是空的）：名字照样忘掉，换上去的正式库里也没有。"""
-    import javmem.pipeline.store as store_module
+    import javmem.infrastructure.storage.store as store_module
 
     build, snap2 = purged_after_build(world, tmp_path)
     real = store_module.ResultStore.forget_preb
@@ -549,7 +549,7 @@ def test_a_rerun_after_the_decision_import_points_at_the_real_report(stocked: Wo
                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
     """新-3：导完决定、还没记上就断了；再跑时第二回导入被拒（新账本里已经有导进来的冻结标记，标准输出是空的）。认成上一回
     导完了：“要看”指头一回的报告（补回来、没搬的在那里），不指第二回那个空文件。"""
-    import javmem.rebuild as rb
+    import javmem.application.operations.rebuild as rb
 
     ledger = stocked.settings.library("prod").db_path
     fact = q(ledger, "SELECT f.fact_id FROM facts f WHERE f.withdrawn_at IS NULL AND EXISTS (SELECT 1 FROM evidence e"
@@ -584,7 +584,7 @@ def test_a_rerun_after_the_decision_import_points_at_the_real_report(stocked: Wo
 def test_soft_verdicts_a_busy_withdrawal_left_behind_are_cleaned(stocked: World, tmp_path: Path) -> None:
     """新-6：正式库撤回 P3 时软变化判定正在跑（拿着 soft.db 的锁），这一回没清 soft.db，还没接着清就拍了快照。新账本里整包
     撤回的包没有原文句，以后的撤回认不出那条判定：重建拷完 soft.db 就照快照那本账（撤回了的包的原文句还在）清掉、整理。"""
-    from javmem.soft.verdicts import SoftStore
+    from javmem.application.extraction.soft.verdicts import SoftStore
 
     with SoftStore(stocked.data / "soft") as soft:
         soft._conn.execute(
@@ -707,7 +707,7 @@ def test_a_crashing_decision_import_stops_instead_of_looking_imported(stocked: W
 def test_after_a_stop_a_crashing_rerun_is_not_taken_as_already_imported(stocked: World, tmp_path: Path,
                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
     """新B：头一回导决定那一步就停了，再跑导入又崩了（退出码 1、输出空）：新账本里没有导进来的冻结标记，不认成“上一回导完了”。"""
-    import javmem.rebuild as rb
+    import javmem.application.operations.rebuild as rb
 
     staging = frozen_snapshot(stocked, tmp_path)
     target = tmp_path / "rebuilt"
@@ -802,8 +802,8 @@ def span(start: str, end: str, line: str, *, stamp: str | None = None, source: s
 
 def reminders(world: World, db_path: Path, *, refs: bool = False) -> list[tuple[str, str, str]]:
     """这一本账巡检会报的 daily 缺口和警告：(种类, 说的话, 编号)。警告的编号是账本里的行号，重建以后不一样，refs=False 不比它。"""
-    from javmem.ledger import connect_readonly
-    from javmem.patrol import _gap_items, _warning_items
+    from javmem.application.operations.patrol import _gap_items, _warning_items
+    from javmem.infrastructure.storage.ledger import connect_readonly
 
     library = world.settings.library("prod")
     conn = connect_readonly(db_path)
@@ -967,8 +967,8 @@ def test_only_the_seen_one_of_several_same_warnings_in_a_packet_carries_over(wor
 
 def test_carrying_the_seen_marks_again_changes_nothing(world: World, tmp_path: Path) -> None:
     """低6：acks 这一步带完、记进 state 以前断了，再跑一回：账本里不多记，回的数也和头一回一样（原来再跑回的都是 0）。"""
-    from javmem.config import Settings
-    from javmem.rebuild import carry_acks, child_env
+    from javmem.application.operations.rebuild import carry_acks, child_env
+    from javmem.shared.runtime.config import Settings
 
     deliver(world,
             span("2026-11-01", "2026-11-02", "我：越南那批订单 11-15 出货。"),
@@ -1094,8 +1094,8 @@ def test_a_warning_reported_in_other_words_is_not_listed_as_gone(world: World, t
 def test_the_silenced_line_points_at_the_full_list_and_does_not_claim_one_cause() -> None:
     """低F：超过 5 段的不再说“没列，换以前在正式库跑一回巡检看”（巡检分不出哪几段换上以后不报），指到报告里全的那一份；为什么不报
     了不写死成“第一个或最后一个包撤回过”（归档孤儿把整段盖住也会这样）。"""
-    from javmem.patrol import Gap
-    from javmem.rebuild import silenced_line
+    from javmem.application.operations.patrol import Gap
+    from javmem.application.operations.rebuild import silenced_line
 
     gaps = [Gap("desk-bot", f"2026-11-{day:02d}T00:00:00+08:00", f"2026-11-{day:02d}T12:00:00+08:00", day, day + 1)
             for day in range(1, 8)]
@@ -1371,7 +1371,7 @@ def test_a_withdrawn_line_hidden_by_another_speaker_s_changed_line_stops(world: 
 def test_a_line_withdrawn_in_an_older_revision_is_not_brought_back(world: World, tmp_path: Path) -> None:
     """第 1 版里撤回过、现行的第 2 版里已经没有的那句，补包（第 3 版）又带回来：说话人换没换都认得出，还是撤回的。第 1 版彻底删除了、撤回
     清单又是以前的代码导的（没记“不分是谁说的”那一条）：没得比，照撤回了的话的指纹（不带说话人）认出来，停。"""
-    from javmem.raw import sentence_hash
+    from javmem.infrastructure.storage.raw_index import sentence_hash
 
     deliver(world, chat("2026-11-01", HOUSE, f"我：{BOAT}。"))
     fake_round()
@@ -1408,7 +1408,7 @@ def test_a_moved_withdrawal_is_checked_like_a_named_one(mislabelled: World, tmp_
     """照 MOVED_CAUSE 撤的（批注挪了格、删了重写，还说着的那句，D496、D500）也是照撤回记录导进来标的，新账本不会照规矩自己重认（跟 Bot
     又说了一遍才挡下的不一样）：记录在的照常建完，还是撤回的、cause 还是 moved；导出里少了它，跟点名撤回一样停（D482 第十五节第 4 条，
     原来带 cause 的一律当“新账本会重认”，少了也不停）。"""
-    from javmem.withdraw import MOVED_CAUSE, withdraw
+    from javmem.application.governance.withdraw import MOVED_CAUSE, withdraw
 
     ledger = mislabelled.settings.library("prod").db_path
     (sentence,) = q(ledger, "SELECT sentence_id FROM raw_sentences WHERE packet_id = ? AND text LIKE ?", P1, f"%{BOAT}%")[0]
@@ -1428,7 +1428,7 @@ def test_a_moved_withdrawal_is_checked_like_a_named_one(mislabelled: World, tmp_
 def test_a_moved_line_whose_speaker_the_correction_changes_still_rebuilds(mislabelled: World, tmp_path: Path) -> None:
     """挪走撤的那一句，补包换了说话人：跟点名撤回的一样照包号加原话认（raw.index._renamed），建得完，还是撤回的，原因还是 moved
     （D500 复审 B：原来只跟点名撤回走，这里停在核撤回那一步，退出码 2）。"""
-    from javmem.withdraw import MOVED_CAUSE, withdraw
+    from javmem.application.governance.withdraw import MOVED_CAUSE, withdraw
 
     ledger = mislabelled.settings.library("prod").db_path
     (sentence,) = q(ledger, "SELECT sentence_id FROM raw_sentences WHERE packet_id = ? AND text LIKE ?", P1, f"%{BOAT}%")[0]
@@ -1458,7 +1458,7 @@ def test_lines_withdrawn_elsewhere_do_not_stop_the_corrections(world: World, tmp
              " AND text LIKE '%仓库%' ORDER BY line_no", P1) == [("我", 1), ("老周", 0)]
 
 
-# ---------- Bot 又说了撤回过的话（D343、D354，javmem.repeats）：整本重建以后和原来一样 ----------
+# ---------- Bot 又说了撤回过的话（D343、D354，javmem.application.governance.repeats）：整本重建以后和原来一样 ----------
 
 
 SAID = "青柚那批瓷砖 12 月 9 日到港，一共 83 箱。"

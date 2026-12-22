@@ -1,4 +1,4 @@
-"""常驻查询程序（F2，H3.23 第四段，javmem.query.service）：握手（钥匙不发出去，审阅 12-14 第 1 条）、答的跟直接调工具一字不差、
+"""常驻查询程序（F2，H3.23 第四段，javmem.application.query.service）：握手（钥匙不发出去，审阅 12-14 第 1 条）、答的跟直接调工具一字不差、
 认身份那一关挡什么、配置改了照新的、看着它的那几样。名字、句子都是编的（tests/query_world.py 那个小世界）。对面是哪个进程（进程链）、
 哪个账户的，测试里换成假的：跑测试的这个程序不在 Grok、QBot、QoderWake 底下。
 """
@@ -22,9 +22,9 @@ import pytest
 from helpers import REPO_ROOT, World, as_json, needs_ops
 from query_world import build_world
 
-from javmem.query import peers, tools
-from javmem.query import service as qs
-from javmem.zh import segment
+from javmem.application.query import peers, tools
+from javmem.application.query import service as qs
+from javmem.domain.language import segment
 
 KEY = ("made-up-key-for-tests-only-" * 3)[:64]  # 跟 --make-key 生成的一个样子：64 个字母、数字、- 和 _
 OWN = "S-1-5-21-2031-0307-0001-1001"  # 编的账户
@@ -843,7 +843,7 @@ def test_when_this_machine_cannot_look_up_the_peer_it_is_503_not_a_refusal(runni
 
 
 def test_an_unreadable_identity_config_is_503(running: Running, monkeypatch: pytest.MonkeyPatch) -> None:
-    """看全部的照身份配置认（第 7 条，同一个判断：javmem.access.see_all_names）；身份配置读不了，是配置的事：503，走老路。"""
+    """看全部的照身份配置认（第 7 条，同一个判断：javmem.domain.governance.access.see_all_names）；身份配置读不了，是配置的事：503，走老路。"""
     monkeypatch.setattr(qs, "see_all_names", lambda settings: None)
     assert running.ask(GOOD) == (503, {"unavailable": "access"})
 
@@ -881,7 +881,7 @@ def test_a_connection_that_drips_its_request_is_closed_at_the_deadline(running: 
 def test_javmem_exe_hands_query_service_over_too() -> None:
     """手动跑 javmem.exe query-service（进的是命令行那一层）原来不认这个命令；现在也交给常驻程序。计划任务一直起得来：它经启动脚本
     跑 schedule run，再拿 python -X utf8 -m javmem query-service 起，走的是 __main__.py（第三回专审第 3 条更正）。"""
-    from javmem.cli import main as cli_main
+    from javmem.interfaces.commands.cli import main as cli_main
 
     with pytest.raises(SystemExit) as done:
         cli_main(["query-service", "--help"])
@@ -1128,7 +1128,7 @@ def test_a_warm_up_for_a_name_the_identity_config_does_not_know_writes_no_denied
     rows = [json.loads(line) for line in (qworld.data / qs.LOG_FILE).read_text(encoding="utf-8").splitlines()]
     warm = [row for row in rows if row.get("kind") == "warm"][-1]
     assert (warm["identities"], warm["failed"]) == (3, 1)
-    from javmem.query import tools
+    from javmem.application.query import tools
 
     assert tools.call_tool("memory_search", {"query": "最近"}, settings=replace(qworld.settings, caller="nobody-bot"))["ok"] is False
     assert denied.read_bytes() != before  # 真问照旧记

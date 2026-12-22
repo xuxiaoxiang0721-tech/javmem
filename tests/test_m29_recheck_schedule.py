@@ -1,7 +1,7 @@
 """m29 复审以后修（D248 按时跑），schedule 这一半的两条（壬）。任务计划程序一律用假的，测试里一回都不碰这台电脑真的计划任务；
 路径、账户、来源的指纹都是编的。
 
-- 复审低 4（原来那份所在的地方一时找不到，不算搬走）：认这个的在额外那一份（javmem.schedule.moved，D314 ③），那几条测试跟着搬进了
+- 复审低 4（原来那份所在的地方一时找不到，不算搬走）：认这个的在额外那一份（javmem.interfaces.operations.moved，D314 ③），那几条测试跟着搬进了
   tests/extra/test_m29_recheck_schedule_moved.py。
 - 复审第三节第 7 条：读文件夹那段脚本（`_list_script`）在 Windows 上真跑一遍：起的是系统目录底下那个 powershell.exe，只是开头连
   任务计划程序的那两行换成一个编的对象，送去跑之前先核脚本里没有 Schedule.Service 这几个字；“找不到”（0x80070002、0x80070003）
@@ -20,10 +20,10 @@ import pytest
 from helpers import World
 from test_schedule import FakeScheduler, files, fixed, install, other_task, plan_text, write_plan  # noqa: F401
 
-from javmem.config import Settings
-from javmem.schedule import cli as schedule_cli
-from javmem.schedule import windows
-from javmem.schedule.windows import Done, SchedulerError, WindowsScheduler
+from javmem.application.operations.schedule import windows
+from javmem.application.operations.schedule.windows import Done, SchedulerError, WindowsScheduler
+from javmem.interfaces.operations import schedule_cli as schedule_cli
+from javmem.shared.runtime.config import Settings
 
 TWO = "\n  round: {at: '06:30', budget: 300000}\n  patrol: {at: '08:45'}\n"
 

@@ -26,9 +26,9 @@ from test_relcheck import BANK, BROKER, NOTE, relation
 from test_withdraw_review import rebuilt_world
 from test_write import day_packet, deliver, write
 
-from javmem.pipeline.window import Window
-from javmem.query.tools import memory_search, relation_at, timeline
-from javmem.review import decide, freeze
+from javmem.application.governance.review import decide, freeze
+from javmem.application.query.tools import memory_search, relation_at, timeline
+from javmem.domain.extraction.window import Window
 
 EAST, HARBOR = str(BROKER["name"]), str(BANK["name"])
 PLANNED = ("2026-11-02", "我：X1 票据 11 月 9 日起放在东岸证券。")

@@ -21,10 +21,10 @@ from test_query_view import one, view_of
 from test_relcheck import relation
 from test_write import day_packet, deliver, l3_fact, write
 
-from javmem.config import Settings
-from javmem.pipeline.merge import scope_key
-from javmem.pipeline.normalize import Scope
-from javmem.pipeline.write import LedgerWriter
+from javmem.application.extraction.write import LedgerWriter
+from javmem.domain.extraction.merge import scope_key
+from javmem.domain.extraction.normalize import Scope
+from javmem.shared.runtime.config import Settings
 
 
 def who(name: str, mention: str | None = None, key: str = "e1") -> dict[str, object]:
@@ -80,7 +80,7 @@ def test_what_counts_as_already_known_here(world: World) -> None:
 
     def used(conn) -> tuple[bool, bool]:  # noqa: ANN001
         writer = LedgerWriter(conn, extracted_by="", embedding_model="", register=False)
-        return writer._used_in(person, here), writer._used_in(person, there)
+        return writer.entities.used_in(person, here), writer.entities.used_in(person, there)
 
     with closing(world.ledger()) as conn:
         conn.execute("PRAGMA foreign_keys = ON")

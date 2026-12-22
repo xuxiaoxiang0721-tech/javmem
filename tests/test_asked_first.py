@@ -24,13 +24,13 @@ from test_owner_words_relations import told as one
 from test_relations_soft import apply, judged
 from test_write import day_packet, write
 
-from javmem.cli import main
-from javmem.ledger import connect_readonly
-from javmem.pipeline.write import _EXPIRE, KEEP_BOTH, KEEP_FROZEN, OWNER_WORDS
-from javmem.query.pending import OWNER_WORDS_ASK
-from javmem.query.tools import entity_card
-from javmem.review import EXPIRE_DAYS, decide, freeze, remind
-from javmem.soft.find import find_cases
+from javmem.application.extraction.soft.find import find_cases
+from javmem.application.extraction.write import EXPIRY_ACTIONS, KEEP_BOTH, KEEP_FROZEN, OWNER_WORDS
+from javmem.application.governance.review import EXPIRE_DAYS, decide, freeze, remind
+from javmem.application.query.pending import OWNER_WORDS_ASK
+from javmem.application.query.tools import entity_card
+from javmem.infrastructure.storage.ledger import connect_readonly
+from javmem.interfaces.commands.cli import main
 
 IN, PAUSED = "X1 票据在海港银行。", "X1 票据在海港银行，先停一下。"
 FROM_NOV, FROM_JUNE = "X1 票据 11 月 1 日起在海港银行。", "X1 票据 6 月 1 日起在海港银行。"
@@ -117,11 +117,11 @@ def test_his_answer_counts_from_then_on(world: World, tmp_path: Path, monkeypatc
 def test_what_nobody_answers_for_30_days_is_one_switch(
     world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, what: str, expires: str
 ) -> None:
-    """30 天没人点，怎么算是一个开关（write._EXPIRE 的 OWNER_WORDS）：现在是两边都留，换成照主人说的算，在哪家、哪一天、他说结束了的都跟着
+    """30 天没人点，怎么算是一个开关（write.EXPIRY_ACTIONS 的 OWNER_WORDS）：现在是两边都留，换成照主人说的算，在哪家、哪一天、他说结束了的都跟着
     变，不用改别处；以后再来一封一样的不另问，整本重建也一样。"""
     from test_asked_first_facts import places, run, said, values
 
-    monkeypatch.setitem(_EXPIRE, OWNER_WORDS, expires)
+    monkeypatch.setitem(EXPIRY_ACTIONS, OWNER_WORDS, expires)
     mine, mail, look, stands, other = {
         "a-place": (IN, "X1 票据在东岸证券。", places, {"海港银行": ["现行"], "东岸证券": ["现行"]}, {"海港银行": ["现行"], "东岸证券": ["结束"]}),
         "a-date": ("青柚那批瓷砖 12-03 到港。", "青柚那批瓷砖 12-09 到港。", values, {"12-03": "现行", "12-09": "现行"}, {"12-03": "现行", "12-09": "过去"}),

@@ -27,7 +27,7 @@ from hypothesis import strategies as st
 from props_world import tier
 from scoring_world import ENTITY_TABLE, gold_units, side_dict
 
-from javmem.cli import main
+from javmem.interfaces.commands.cli import main
 
 WRONG_KINDS = ("负责", "任职于", "客户是", "隶属于")  # 编的金标准里只有持有、亲属
 SIDE = "编的"

@@ -10,12 +10,9 @@ from pathlib import Path
 import pytest
 from helpers import CHAT_ID, CHAT_PACKET, MAIL_PACKET, SHANGHAI, World, build_packet, file_name
 
-from javmem.cli import main
-from javmem.packet import parse_packet
-from javmem.pipeline.extract import map_output
-from javmem.pipeline.normalize import normalize
-from javmem.pipeline.render import RenderedWindow, render_window
-from javmem.pipeline.verify import (
+from javmem.application.extraction.extract import map_output
+from javmem.application.extraction.render import RenderedWindow, render_window
+from javmem.application.extraction.verify import (
     INFERRED,
     L4_VERSION,
     VERIFIED,
@@ -27,8 +24,11 @@ from javmem.pipeline.verify import (
     summarize_checks,
     verify_window,
 )
-from javmem.pipeline.window import Window, build_windows
-from javmem.redaction import default_patterns
+from javmem.domain.extraction.normalize import normalize
+from javmem.domain.extraction.window import Window, build_windows
+from javmem.domain.governance.redaction import default_patterns
+from javmem.domain.intake.packet import parse_packet
+from javmem.interfaces.commands.cli import main
 
 PATTERNS = default_patterns()
 
@@ -653,3 +653,10 @@ def test_summary_counts_each_rule_and_the_first_rule() -> None:
     assert (summary["facts"], summary["passed"], summary["quarantined"]) == (3, 1, 2)
     assert summary["by_rule"] == {"G2": 2, "G3": 1}
     assert summary["by_first_rule"] == {"G2": 2}
+
+
+def test_explicit_and_relative_dates_in_one_sentence_keep_their_own_year() -> None:
+    said = datetime(2026, 12, 31, 10, 30, tzinfo=SHANGHAI)
+    times = sentence_times("2026-12-30 已付定金，明天发货，下个月 3 号付尾款。", said)
+    assert times.days == {date(2026, 12, 30), date(2027, 1, 1), date(2027, 1, 3)}
+    assert not times.invalid

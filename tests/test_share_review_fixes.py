@@ -25,14 +25,14 @@ from share_world import BOOKS, SHARE_PACKET_ID, build, extract, fact_of
 from test_share_fact import ask, draft, ids, share
 from test_write import write
 
-from javmem import share as sharing
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.decisions import export_decisions, import_decisions
-from javmem.pipeline.store import ResultStore, StoreBusy
-from javmem.query.tools import memory_search, raw_search
-from javmem.review import decide, remind
-from javmem.withdraw import export_records, purge, unwithdraw, withdraw
+from javmem.application.governance import share as sharing
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.review import decide, remind
+from javmem.application.governance.withdraw import export_records, purge, unwithdraw, withdraw
+from javmem.application.query.tools import memory_search, raw_search
+from javmem.infrastructure.storage.store import ResultStore, StoreBusy
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 DESK_ID = "2026-12-08_2330_desk-bot"
 ORIGIN_TEXT = "示例物流上班"  # 原条（抽取写的）那句话里的一段，默认共享出去的就是它
@@ -142,7 +142,7 @@ def test_decide_drop_while_the_store_is_busy_changes_nothing(world: World) -> No
 def test_pending_share_with_a_live_packet_follows_the_origin(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     origin = fact_of(world, "工作单位", "business")
     picked = draft(world, origin)
-    monkeypatch.setattr(sharing, "_write_claim", crash)  # 小包投了、收了，说法还没写
+    monkeypatch.setattr(sharing, "write_share_claim", crash)  # 小包投了、收了，说法还没写
     with pytest.raises(KeyboardInterrupt):
         sharing.share_fact(world.settings, "prod", origin, confirm=picked.fingerprint)
     monkeypatch.undo()
@@ -290,7 +290,7 @@ def test_withdrawing_the_shared_item_by_fact_counts_as_undo(world: World) -> Non
 def test_undo_while_intake_takes_the_pending_packet_in(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     origin = fact_of(world, "工作单位", "business")
     picked = draft(world, origin)
-    monkeypatch.setattr(sharing, "_write_claim", crash)  # 小包投了、收了，说法还没写
+    monkeypatch.setattr(sharing, "write_share_claim", crash)  # 小包投了、收了，说法还没写
     with pytest.raises(KeyboardInterrupt):
         sharing.share_fact(world.settings, "prod", origin, confirm=picked.fingerprint)
     monkeypatch.undo()
@@ -315,7 +315,7 @@ def test_keep_hidden_after_a_put_back_cut_in_the_middle(world: World) -> None:
 
 
 def test_purge_cascade_hitting_a_busy_store_says_what_is_left(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
-    import javmem.withdraw as withdrawing
+    import javmem.application.governance.withdraw as withdrawing
 
     share(world, fact_of(world, "工作单位", "business"))
     sharing.undo_share(world.settings, "prod", 1)

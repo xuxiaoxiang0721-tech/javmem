@@ -1,4 +1,4 @@
-"""放在内存里的图（测试用；原来是 javmem.graph.memory，只有测试用，减肥块 5 挪进 tests/）：和 javmem.graph.neo.NeoGraph
+"""放在内存里的图（测试用；原来是 javmem.evaluation.testing.memory_graph，只有测试用，减肥块 5 挪进 tests/）：和 javmem.infrastructure.graph.neo.NeoGraph
 同一套方法、同样的规矩。
 
 照真图的样子：按编号覆盖（同一个编号只有一个）；SET n += props 里写成 None 的属性去掉；挂边时另一头不在就不挂；删节点连边删；
@@ -13,8 +13,8 @@ import struct
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
-from javmem.graph import neo
-from javmem.timeutil import iso
+from javmem.infrastructure.graph import neo
+from javmem.shared.runtime.timeutil import iso
 
 
 def _float32(values: Sequence[float]) -> list[float]:

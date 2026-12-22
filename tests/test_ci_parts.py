@@ -134,7 +134,7 @@ def test_two_processes_in_one_part_agree_on_the_part() -> None:
 def test_ci_runs_every_windows_part_with_two_processes_and_a_short_temp() -> None:
     """ci.yml 里 windows 那几份要正好是 1/n 到 n/n：少写一行，就有一份测试从来没人跑。每份两个进程、短的 --basetemp（还得在
     tempfile.gettempdir() 底下：假模型跑一轮只认那底下的数据目录，指到别处 test_cycle 这几条就红），跑完打计时那一行。
-    windows 那几份只在 main 和 ci/ 开头的分支上跑，推 dev 只跑 ubuntu（D335）；ubuntu 那一个每回都跑、不分份。"""
+    windows 那几份在 PR、main 和 ci/ 开头的分支上跑，推 dev 只跑 ubuntu（D335）；ubuntu 那一个每回都跑、不分份。"""
     import yaml
 
     workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
@@ -145,7 +145,7 @@ def test_ci_runs_every_windows_part_with_two_processes_and_a_short_temp() -> Non
     plain = next(step for step in ubuntu["steps"] if step.get("name") == "测试")
     assert plain["run"].strip() == "python -m pytest" and ci_parts.ENV not in str(plain)
     assert windows["runs-on"] == "windows-latest"
-    assert windows["if"] == "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci/')"
+    assert windows["if"] == "github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ci/')"
     parts = sorted(ci_parts.parse_part(part) for part in windows["strategy"]["matrix"]["part"])
     assert parts and parts == [(index, parts[0][1]) for index in range(1, parts[0][1] + 1)]
     step = next(step for step in windows["steps"] if step.get("name") == "测试")

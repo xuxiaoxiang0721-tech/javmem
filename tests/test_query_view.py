@@ -1,4 +1,4 @@
-"""账本视图（J5.5，javmem.query.view）：看得到的规矩、名字、每条结果的四样和别的字段、证据。样例都是编的。"""
+"""账本视图（J5.5，javmem.application.query.view）：看得到的规矩、名字、每条结果的四样和别的字段、证据。样例都是编的。"""
 
 from __future__ import annotations
 
@@ -20,15 +20,15 @@ from test_merging_undo import merge_into
 from test_owner_words import mail_packet
 from test_write import day_packet, deliver, l3_fact, write
 
-from javmem.access import load_identity
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.ledger import connect_readonly
-from javmem.pipeline.merge import entity_id_of, name_key
-from javmem.query import tools
-from javmem.query.tools import entity_card, memory_search
-from javmem.query.view import NO_NAME, LedgerView, mask_names, period
-from javmem.withdraw import withdraw
+from javmem.application.governance.withdraw import withdraw
+from javmem.application.query import targets as tools
+from javmem.application.query.tools import entity_card, memory_search
+from javmem.application.query.view import NO_NAME, LedgerView, mask_names, period
+from javmem.domain.extraction.merge import entity_id_of, name_key
+from javmem.domain.governance.access import load_identity
+from javmem.infrastructure.storage.ledger import connect_readonly
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 
 @pytest.fixture(scope="module")

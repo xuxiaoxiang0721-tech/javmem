@@ -18,10 +18,10 @@ import pytest
 from helpers import World, build_packet, mail_header_block
 from test_write import l3_fact, write
 
-from javmem.access import Identity
-from javmem.config import Settings
-from javmem.pipeline.window import Window
-from javmem.query.tools import memory_search
+from javmem.application.query.tools import memory_search
+from javmem.domain.extraction.window import Window
+from javmem.domain.governance.access import Identity
+from javmem.shared.runtime.config import Settings
 
 SOURCES = """\
 domains: [business, research]

@@ -13,7 +13,7 @@ from test_repeats import clock  # noqa: F401
 from test_soft_answer_holds import live
 from test_withdrawn_facts import marked, run
 
-from javmem.withdraw import withdraw
+from javmem.application.governance.withdraw import withdraw
 
 LINE = "青柚那批瓷砖 12-09 到港。"
 ROUTINE = "[定时任务：晨报]"

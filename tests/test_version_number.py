@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from javmem import __version__
-from javmem.cli import main
+from javmem.interfaces.commands.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
 NUMBER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")

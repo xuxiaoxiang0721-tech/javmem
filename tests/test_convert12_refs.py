@@ -11,8 +11,8 @@ import pytest
 from helpers import World
 from test_convert12 import FIXTURES, all_texts, registry, said  # noqa: F401
 
-from javmem import convert12
-from javmem.convert12 import (
+from javmem.application.intake import convert12
+from javmem.application.intake.convert12 import (
     NOTE_SUPERSEDES_ELSEWHERE,
     RETRACT_ALREADY,
     RETRACT_AMBIGUOUS,
@@ -27,10 +27,11 @@ from javmem.convert12 import (
     convert_directory,
     load_convert_config,
 )
-from javmem.packet import Rejected, parse_packet
-from javmem.raw import iter_sentences, sentence_hash
-from javmem.redaction import default_patterns
-from javmem.sources import Registry
+from javmem.domain.governance.redaction import default_patterns
+from javmem.domain.intake.packet import Rejected, parse_packet
+from javmem.domain.intake.sentences import iter_sentences
+from javmem.domain.intake.sources import Registry
+from javmem.infrastructure.storage.raw_index import sentence_hash
 
 LINE = "老周下周到上海。下午三点的车。"
 FIXED = "老周下周到北京。下午三点的车。"

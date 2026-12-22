@@ -94,7 +94,7 @@ ENTITY_TABLE = {
 
 
 def side_dict(name: str = "编的一边") -> dict[str, object]:
-    from javmem.scoring.common import FORMAT  # 打分在额外那一份里（减肥块 6）：用到才 import
+    from javmem.domain.comparison.common import FORMAT  # 打分在额外那一份里（减肥块 6）：用到才 import
 
     return {
         "format": FORMAT,

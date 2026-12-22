@@ -27,7 +27,7 @@ from hypothesis import strategies as st
 from props_world import BOT, EAST, HARBOR, NOTE, OWNER, Desk, Line, Move, Packet, arrival, desk, extract, tier
 from test_rule22_withdraw import derived, differences
 
-import javmem.llm
+import javmem.infrastructure.models.llm
 
 OLD = Packet(2, (Line(45, OWNER, Move(HARBOR.name).text()),))
 SHAPES = {  # 一句不干脆的话；{} 换成犹豫词
@@ -135,8 +135,8 @@ def test_b_withdrawing_the_old_item_takes_the_ruling_away(template: Path, shape:
 
 def test_b_a_merged_bank_is_still_the_old_one(template: Path) -> None:
     """旧的那家后来认出和另一个写法是一家、合并了，编号跟着变（合并不改定过的软变化记着的键）：那句话还在，定过的照旧算，不重新问。"""
-    from javmem.entities import find_proposals
-    from javmem.zh.lexicon import load_lexicon
+    from javmem.application.governance.entities import find_proposals
+    from javmem.domain.language.lexicon import load_lexicon
 
     def extracted(user: str) -> dict[str, object]:
         found = extract(user)
@@ -153,7 +153,7 @@ def test_b_a_merged_bank_is_still_the_old_one(template: Path) -> None:
         names.write_text("format: javmem-lexicon/2\nbots:\n" + "".join(f"  - names: [{name}]\n" for name in ("desk-bot", "books-bot", "trial-bot")),
                          encoding="utf-8")
         here.setenv("JAVMEM_LEXICON_FILE", str(names))
-        here.patch.setattr(javmem.llm, "fake_extract", extracted)  # 用 desk 自己的那一份换：它出来时还原，别的测试不受影响
+        here.patch.setattr(javmem.infrastructure.models.llm, "fake_extract", extracted)  # 用 desk 自己的那一份换：它出来时还原，别的测试不受影响
         here.deliver([OLD, Packet(3, (said("换一家没日子", "可能", BOT),))])
         here.write()
         rule(here, ("D", "--at", "2031-03-05"))

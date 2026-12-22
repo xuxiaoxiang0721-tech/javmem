@@ -1,11 +1,11 @@
 """属性测试共用的“造世界”（H3.23 第 3 件，做法见报告《属性测试-做法》）。
 
 一个例子一个临时数据目录：一个进程先建一份空账本当模子，每个例子拷一份（几毫秒；从头建要零点几秒）。命令都在这个进程里调命令行
-（javmem.cli.main），不起子进程。假模型：命令行 --fake 抽什么，看 javmem.llm.fake_extract；这里换成照话里写的抽（见 extract），
+（javmem.interfaces.commands.cli.main），不起子进程。假模型：命令行 --fake 抽什么，看 javmem.infrastructure.models.llm.fake_extract；这里换成照话里写的抽（见 extract），
 同一句话不管在哪个窗口、第几回写，抽出来都一样，所以账本只由包和人做的事定。
 
-内部的名字只在这个文件里碰：javmem.cli.main、javmem.llm.fake_extract 和假模型的 complete（记下发了什么、让它出毛病），断点用的
-javmem.pipeline.write.LedgerWriter.write_window（另一种断点只碰标准库的 sqlite3.connect）。
+内部的名字只在这个文件里碰：javmem.interfaces.commands.cli.main、javmem.infrastructure.models.llm.fake_extract 和假模型的 complete（记下发了什么、让它出毛病），断点用的
+javmem.application.extraction.write.LedgerWriter.write_window（另一种断点只碰标准库的 sqlite3.connect）。
 减肥挪了它们，改这里，测试本身不动。账本照表读（sqlite3 只读打开），表的样子是对外的。
 话、名字、日子都是编的：2031 年；青柚那批瓷砖、X1 票据、海港银行、东岸证券、松岚信托这些。
 
@@ -40,34 +40,34 @@ import pytest
 from helpers import ACCESS_YAML, SOURCES_YAML, build_packet
 from hypothesis import HealthCheck, Phase, settings
 
-import javmem.llm
-from javmem.cli import main
-from javmem.config import Settings
+import javmem.infrastructure.models.llm
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 YEAR = 2031
 MONTH = 3
 
 
-# ---------- 打码（规1 用，照 javmem.redaction 的三个对外的函数） ----------
+# ---------- 打码（规1 用，照 javmem.domain.governance.redaction 的三个对外的函数） ----------
 
 
 def redacted(text: str) -> str:
     """照默认的打码规则打一遍码，回打完的文字（和发给模型以前那一步用的同一套规则）。"""
-    from javmem.redaction import default_patterns, redact
+    from javmem.domain.governance.redaction import default_patterns, redact
 
     return redact(text, default_patterns())[0]
 
 
 def secret_kinds(text: str) -> list[str]:
     """这段文字里还扫得出哪几类密码、密钥、令牌、验证码（打完码的应该一类都没有）。"""
-    from javmem.redaction import default_patterns, scan_types
+    from javmem.domain.governance.redaction import default_patterns, scan_types
 
     return scan_types(text, default_patterns())
 
 
 def old_ledger(path: Path, keep: int) -> int:
     """在 path 建一本只升到第 keep 版的账本（迁移照代码里的，只走前 keep 个），回它的版本号（规36 看只读的命令升不升账本）。"""
-    from javmem.ledger import connect, load_migrations, migrate, schema_version
+    from javmem.infrastructure.storage.ledger import connect, load_migrations, migrate, schema_version
 
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = connect(path)
@@ -498,19 +498,19 @@ def desk(template: Path, *, shuffle: int | None = None, follow: bool = False) ->
         shutil.copytree(template, root, dirs_exist_ok=True)
         with pytest.MonkeyPatch.context() as patch:
             _environment(patch, root)
-            patch.setattr(javmem.llm, "fake_extract", extract if shuffle is None else shuffled(shuffle))
+            patch.setattr(javmem.infrastructure.models.llm, "fake_extract", extract if shuffle is None else shuffled(shuffle))
             here = Desk(root, patch=patch)
             if follow:  # 包是 2031 年的：不拨钟的话，撤回都在说话以前，后来收的每一句都成了“撤回以后说的”（D343 照先后挡）
                 real = Settings.now
                 patch.setattr(Settings, "now", lambda settings: here.moment if here.moment and settings.clock is None else real(settings))
-            complete = javmem.llm.FakeModel.complete
+            complete = javmem.infrastructure.models.llm.FakeModel.complete
 
             def recorded(model, system, user, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202
                 here.prompts.append(f"{system}\n{user}")
                 here.questions.append(user)
                 return complete(model, system, user, *args, **kwargs)
 
-            patch.setattr(javmem.llm.FakeModel, "complete", recorded)  # 模型是外面的东西：发了什么都记下来
+            patch.setattr(javmem.infrastructure.models.llm.FakeModel, "complete", recorded)  # 模型是外面的东西：发了什么都记下来
             yield here
     finally:
         shutil.rmtree(root, ignore_errors=True)
@@ -530,7 +530,7 @@ def flaky(seed: int, chance: float) -> Iterator[dict[str, int]]:
         return extract(user)
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(javmem.llm, "fake_extract", answer)
+        patch.setattr(javmem.infrastructure.models.llm, "fake_extract", answer)
         yield seen
 
 
@@ -538,16 +538,16 @@ def flaky(seed: int, chance: float) -> Iterator[dict[str, int]]:
 def model_fails(when: dict[str, str]) -> Iterator[None]:
     """假模型闹一种毛病（规28c 用）：问话里有 when 的键（一段编的记号）的，回回照它的值那样回（假模型认的那几种毛病：refusal、
     too_long、content_rejected、length、bad_json、bad_schema……），别的照常。"""
-    current = javmem.llm.FakeModel.complete
+    current = javmem.infrastructure.models.llm.FakeModel.complete
 
     def complete(model, system, user, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202
         for marker, behaviour in when.items():
             if marker in user:
-                return current(javmem.llm.FakeModel([behaviour], name=model.name), system, user, *args, **kwargs)
+                return current(javmem.infrastructure.models.llm.FakeModel([behaviour], name=model.name), system, user, *args, **kwargs)
         return current(model, system, user, *args, **kwargs)
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(javmem.llm.FakeModel, "complete", complete)
+        patch.setattr(javmem.infrastructure.models.llm.FakeModel, "complete", complete)
         yield
 
 
@@ -601,7 +601,7 @@ def interrupted_after(calls: int, every: int = 50) -> Iterator[list[int]]:
 def interrupted_write(*, window: int, steps: int) -> Iterator[None]:
     """断点（只在这里碰写账的内部）：写到第 window 个窗口时，账本那个连接上 SQLite 跑了 steps 步就被打断（像磁盘、锁出了事），
     那个窗口的事务半路出错。别的窗口照常。"""
-    from javmem.pipeline.write import LedgerWriter
+    from javmem.application.extraction.write import LedgerWriter
 
     original = LedgerWriter.write_window
     calls = [0]
@@ -626,29 +626,32 @@ def as_json(value: object) -> str:
 
 
 # ---------- 主图（规26 用）：内存里的图，照 javmem graph init、graph sync、graph check 做的那几样 ----------
-# 这几样只在这里碰主图的内部（tests/memory_graph.py 的假图、javmem.graph.sync）。用到的那几回，调用的测试先把
+# 这几样只在这里碰主图的内部（tests/memory_graph.py 的假图、javmem.application.graph.sync）。用到的那几回，调用的测试先把
 # JAVMEM_GRAPH_SYNC、JAVMEM_GRAPH_SEARCH 设成 off：写账、查询都不去连真的图（没配密码本来也不连）。
 
 
 def _ledger_for_graph():  # noqa: ANN202
-    from javmem.config import Settings
-    from javmem.ledger import open_ledger
+    from javmem.infrastructure.storage.ledger import open_ledger
+    from javmem.shared.runtime.config import Settings
 
     return open_ledger(Settings.from_env().library("prod"))
 
 
 def _relation_vectors(cache):  # noqa: ANN001, ANN202
-    from javmem.embedding import FakeEmbeddings
-    from javmem.graph.sync import RelationVectors
+    from javmem.application.graph.sync import RelationVectors
+    from javmem.infrastructure.models.embedding import FakeEmbeddings
 
     return RelationVectors(cache, FakeEmbeddings())
 
 
 def graph_attach() -> object:
     """这个例子的账本接上一个新的内存里的图（照 javmem graph init）；回这张图。"""
-    from memory_graph import MemoryGraph  # 测试用的假图（减肥块 5 从 javmem.graph.memory 挪到 tests/memory_graph.py）
-    from javmem.graph.project import PROJECTION_VERSION
-    from javmem.graph.sync import enable
+    from memory_graph import (
+        MemoryGraph,  # 测试用的假图（减肥块 5 从 javmem.evaluation.testing.memory_graph 挪到 tests/memory_graph.py）
+    )
+
+    from javmem.application.graph.project import PROJECTION_VERSION
+    from javmem.application.graph.sync import enable
 
     graph = MemoryGraph()
     conn = _ledger_for_graph()
@@ -665,12 +668,12 @@ def graph_sync(graph: object, *, chunk: int = 500, mode: str = "incremental") ->
     """同步一回（照 javmem graph sync；mode 是 full 的是整张重算）。"""
     from datetime import timedelta, timezone
 
-    from javmem.graph.sync import sync
-    from javmem.pipeline.vectors import VectorCache
+    from javmem.application.graph.sync import sync
+    from javmem.infrastructure.storage.vectors import VectorCache
 
     conn = _ledger_for_graph()
     try:
-        from javmem.config import Settings
+        from javmem.shared.runtime.config import Settings
 
         with VectorCache(Settings.from_env().require_data_dir() / "vectors") as cache:
             sync(conn, graph, library="prod", tz=timezone(timedelta(hours=8)), vectors=_relation_vectors(cache), mode=mode, chunk=chunk)
@@ -682,9 +685,9 @@ def graph_gap(graph: object) -> dict[str, list[str]]:
     """图和照账本现在的样子算出来的“该有的图”逐条比（照 javmem graph check）：只在图里的、只在账本里的、不一样的。"""
     from datetime import timedelta, timezone
 
-    from javmem.config import Settings
-    from javmem.graph.sync import compare, expected_lines, export_lines
-    from javmem.pipeline.vectors import VectorCache
+    from javmem.application.graph.sync import compare, expected_lines, export_lines
+    from javmem.infrastructure.storage.vectors import VectorCache
+    from javmem.shared.runtime.config import Settings
 
     conn = _ledger_for_graph()
     try:
@@ -697,6 +700,6 @@ def graph_gap(graph: object) -> dict[str, list[str]]:
 
 def graph_digest(graph: object) -> str:
     """图的样子的指纹（照 javmem graph export）。"""
-    from javmem.graph.sync import export
+    from javmem.application.graph.sync import export
 
     return export(graph)[0]

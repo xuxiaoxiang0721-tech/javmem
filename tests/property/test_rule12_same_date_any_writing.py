@@ -23,14 +23,14 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from helpers import SHANGHAI
 from hypothesis import event, example, given
 from hypothesis import strategies as st
-from helpers import SHANGHAI
-from props_world import OWNER, Desk, Line, Packet, TILES, desk, tier
+from props_world import OWNER, TILES, Desk, Line, Packet, desk, tier
 from test_verify import check, codes, fact
 
-import javmem.llm
-from javmem.pipeline.verify import sentence_times
+import javmem.infrastructure.models.llm
+from javmem.application.extraction.verify import sentence_times
 
 # 2031 年 3 月 7 号的几种写法（都是说的这一天；说话那天是 3 月 2 号，同一年）
 DAYS_LATER = ("5天后", "五天后", "5 天以后", "5 天之后")
@@ -60,7 +60,7 @@ def model(day: str, words: str) -> Callable[[str], dict[str, object]]:
 
 def outcome(template: Path, form: str, day: str = DAY, words: str | None = None) -> tuple:
     with desk(template) as here:
-        here.patch.setattr(javmem.llm, "fake_extract", model(day, words or day))  # type: ignore[union-attr]
+        here.patch.setattr(javmem.infrastructure.models.llm, "fake_extract", model(day, words or day))  # type: ignore[union-attr]
         here.deliver([Packet(2, (Line(45, OWNER, f"{TILES.name}改到 {form} 交货。"),))])
         here.write()
         return result_of(here)

@@ -13,7 +13,7 @@ from test_relations_write import bank_extract, resent
 from test_relcheck import BANK, NOTE, relation
 from test_write import day_packet, deliver, write
 
-from javmem.review import freeze
+from javmem.application.governance.review import freeze
 
 TWICE = "我：X1 票据 10 月 5 日、10 月 20 日两回从海港银行转走。"
 HELLO = "我：早上好。"

@@ -15,8 +15,8 @@ from pathlib import Path
 from helpers import SHANGHAI, World, build_packet
 from test_write import l3_fact, write
 
-from javmem.config import Settings
-from javmem.pipeline.window import Window
+from javmem.domain.extraction.window import Window
+from javmem.shared.runtime.config import Settings
 
 SOURCES = """\
 domains: [business, finance, general, colleague]

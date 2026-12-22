@@ -17,11 +17,11 @@ from pathlib import Path
 import pytest
 from helpers import SHANGHAI, World
 
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.patrol import AckError, PatrolItem, acknowledge, patrol_report, run_patrol
-from javmem.query.qalog import FORMAT
-from javmem.timeutil import iso
+from javmem.application.operations.patrol import AckError, PatrolItem, acknowledge, patrol_report, run_patrol
+from javmem.application.query.qalog import FORMAT
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
+from javmem.shared.runtime.timeutil import iso
 
 NOW = datetime(2031, 3, 7, 8, 45, tzinfo=SHANGHAI)
 QUESTION = "编的问话：不该出现在巡检里"
@@ -290,6 +290,6 @@ def test_cli_shows_watch_items_and_acks_them(world: World, tmp_path: Path, monke
 def test_restore_check_does_not_compare_these_three() -> None:
     """恢复时比巡检不比这三种：问答日志、被拒日志不拿收件锁就往后加（备份拷完 logs/ 到记巡检之间正好来一问就对不上）；
     盯着的文件在数据目录外，恢复核对时可能已经换了新版、或者在别的机器上。"""
-    from javmem.backup import PATROL_NOT_COMPARED
+    from javmem.application.operations.backup import PATROL_NOT_COMPARED
 
     assert {"see_all_used", "query_refused", "watched_file_changed", "watch_files_unreadable"} <= PATROL_NOT_COMPARED

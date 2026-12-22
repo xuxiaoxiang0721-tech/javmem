@@ -30,9 +30,18 @@ from test_owner_words_relations import told as one
 from test_relcheck import BANK, BROKER, NOTE, relation
 from test_write import deliver, l3_fact, write
 
-from javmem.cli import main
-from javmem.pipeline.merge import Decided, GroupFact, RelationClaimView, Statement, TimelineSegment, as_decided, asked_letter, relation_timeline
-from javmem.review import decide, freeze
+from javmem.application.governance.review import decide, freeze
+from javmem.domain.extraction.merge import (
+    Decided,
+    GroupFact,
+    RelationClaimView,
+    Statement,
+    TimelineSegment,
+    as_decided,
+    asked_letter,
+    relation_timeline,
+)
+from javmem.interfaces.commands.cli import main
 
 MAIL = "desk-bot：[外部:邮件] 来信，"
 SONGLAN = {"key": "e33", "mention": "松岚证券", "name": "松岚证券", "type": "公司或机构"}
@@ -529,7 +538,7 @@ def test_nothing_said_before_the_click_changes_what_he_chose(before: list[str], 
 
 def test_facts_group_is_untouched_without_rulings() -> None:
     """没定过的组，写账那一步照原样传过去（组一大，省下的就是这一步）。"""
-    from javmem.pipeline.write import LedgerWriter
+    from javmem.application.extraction.write import LedgerWriter
 
     writer = LedgerWriter.__new__(LedgerWriter)
     writer._fact_rulings = {}

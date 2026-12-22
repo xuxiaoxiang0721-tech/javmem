@@ -26,7 +26,7 @@ from hypothesis import strategies as st
 from test_backup import PACKETS, extract_and_write, manifest_of
 from test_write import deliver
 
-from javmem.backup import STATUS_FILE, _is_lock, _sidecar_of, backup, is_sqlite, walk
+from javmem.application.operations.backup import STATUS_FILE, _is_lock, _sidecar_of, backup, is_sqlite, walk
 
 FOLDERS = ("archive/zz-net", "logs/zz-net", "archive/zz-net/深一层")
 NAMES = ("a.txt", "b.log", "c 有空格.md", "d", "e.json")

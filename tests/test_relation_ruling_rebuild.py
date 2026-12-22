@@ -17,11 +17,11 @@ from test_merging import proposal_of
 from test_owner_words_relations import PoolSpot, open_pairs, open_review, state
 from test_write import day_packet
 
-from javmem.cli import main
-from javmem.decisions import export_decisions, import_decisions
-from javmem.ledger import open_ledger
-from javmem.review import decide, freeze, open_items
-from javmem.withdraw import export_records, withdraw
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.review import decide, freeze, open_items
+from javmem.application.governance.withdraw import export_records, withdraw
+from javmem.infrastructure.storage.ledger import open_ledger
+from javmem.interfaces.commands.cli import main
 
 V1 = [chat(FIRST, 1, NARROW, HIS_LINE), chat(SECOND, 1, NARROW, BOTH_WAYS)]
 MOVES = {"none": [chat(SECOND, 2, NARROW, BOTH_WAYS)], "both": [chat(FIRST, 2, PAY, HIS_LINE), chat(SECOND, 2, PAY, BOTH_WAYS)],

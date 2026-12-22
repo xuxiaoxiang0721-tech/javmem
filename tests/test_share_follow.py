@@ -24,13 +24,13 @@ from share_world import DESK, DESK_LINE, LOGISTICS, SHARE_PACKET_ID, ZHOU, build
 from test_share_fact import ask, draft, ids, share
 from test_write import l3_fact, write
 
-from javmem import share as sharing
-from javmem.cli import main
-from javmem.ledger import open_ledger
-from javmem.pipeline.window import Window
-from javmem.query.tools import call_tool, entity_card, memory_search
-from javmem.review import ReviewError, decide, open_items, remind
-from javmem.withdraw import purge, withdraw
+from javmem.application.governance import share as sharing
+from javmem.application.governance.review import ReviewError, decide, open_items, remind
+from javmem.application.governance.withdraw import purge, withdraw
+from javmem.application.query.tools import call_tool, entity_card, memory_search
+from javmem.domain.extraction.window import Window
+from javmem.infrastructure.storage.ledger import open_ledger
+from javmem.interfaces.commands.cli import main
 
 DESK_ID = "2026-12-08_2330_desk-bot"
 LATER_LINE = "老周一月起改在示例快递上班。"
@@ -345,8 +345,8 @@ def test_an_origin_turned_private_can_be_dropped(world: World) -> None:
 def test_renumbering_the_origin_moves_the_share_with_it(world: World) -> None:
     """整体复审（12-20）：原条是冻结的空壳，合并实体、换了范围时照新键换编号（LedgerWriter.renumber，INV-M-1），共享清单里记的原条编号
     也要跟着换；不然跟着原条时认不回来（主体换了，照证据认也认不出），多问一条“原条没了”。"""
-    from javmem.ledger import transaction
-    from javmem.pipeline.write import LedgerWriter
+    from javmem.application.extraction.write import LedgerWriter
+    from javmem.infrastructure.storage.ledger import transaction
 
     origin, _ = shared(world)
     other = next(str(row[0]) for row in world.rows("SELECT entity_id FROM entities")

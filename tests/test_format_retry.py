@@ -18,10 +18,10 @@ from hypothesis import strategies as st
 from test_extract import OPTIONS, PATTERNS, chat_packet, windows_of
 from test_queue_failed import PACKET, WRITE, extract_then, failed_items, state
 
-from javmem.cli import main
-from javmem.llm import FakeModel, ModelReply, Usage
-from javmem.pipeline.extract import DONE, FAILED, ExtractOptions, run_extraction
-from javmem.pipeline.store import FORMAT_ATTEMPTS, PERMANENT_FAILURES, ResultStore, final_failure
+from javmem.application.extraction.extract import DONE, FAILED, ExtractOptions, run_extraction
+from javmem.infrastructure.models.llm import FakeModel, ModelReply, Usage
+from javmem.infrastructure.storage.store import FORMAT_ATTEMPTS, PERMANENT_FAILURES, ResultStore, final_failure
+from javmem.interfaces.commands.cli import main
 
 
 @pytest.fixture

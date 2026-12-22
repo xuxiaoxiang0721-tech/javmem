@@ -1,4 +1,4 @@
-"""点名撤回过的事实、关系，Bot 照查询给它看的那句说、换个说法说，都挡住；主人自己、同事再说一遍才重新算数（D354，javmem.repeats，
+"""点名撤回过的事实、关系，Bot 照查询给它看的那句说、换个说法说，都挡住；主人自己、同事再说一遍才重新算数（D354，javmem.application.governance.repeats，
 LedgerWriter._hold_back）。换个说法的那句原话，只撑着这一条的，也标上撤回，这一条放回来它跟着放回来（3c，主人 12-20 点的“原话也挡住”，D464）。
 
 假模型写的事实和原话不一样：原话“青柚那批瓷砖 12-09 到港”，账上写的是“青柚那批瓷砖到港日期是 12-09”。例子都是编的。"""
@@ -21,15 +21,15 @@ from test_repeats import clock, trail  # noqa: F401
 from test_soft_answer_holds import live
 from test_write import ZHOU, day_packet, deliver, l3_fact, write
 
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.patrol import patrol_report
-from javmem.pipeline.batch import load_queued
-from javmem.pipeline.window import build_windows
-from javmem.query.tools import call_tool
-from javmem.repeats import FACT_REPEATED, RECOUNTED, REPEATED
-from javmem.review import freeze
-from javmem.withdraw import unwithdraw, withdraw
+from javmem.application.extraction.batch import load_queued
+from javmem.application.governance.repeats import FACT_REPEATED, RECOUNTED, REPEATED
+from javmem.application.governance.review import freeze
+from javmem.application.governance.withdraw import unwithdraw, withdraw
+from javmem.application.operations.patrol import patrol_report
+from javmem.application.query.tools import call_tool
+from javmem.domain.extraction.window import build_windows
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 
 class Kind(NamedTuple):
@@ -478,7 +478,7 @@ def test_two_mails_with_the_same_line_come_back_each_on_its_own(world: World) ->
     中间：只有后一封的那句放回来，前一封的还挡着（键里带着是哪一封信）。"""
     from test_withdraw_mail import delivered, two_mails
 
-    from javmem.repeats import _sole_back, hold_sole
+    from javmem.application.governance.repeats import _sole_back, hold_sole
 
     line = "提醒一下，12-09 到的是青柚那批瓷砖。"
     delivered(world, two_mails([line], [line]))
@@ -543,7 +543,7 @@ def test_old_sole_keys_in_a_mail_packet_still_bring_it_back(world: World) -> Non
     """复审 review13 第 3 条：邮件包上的老格式 sole 键（不带信）不是认不得就删：照那个包里哪封信的都算，放回来。"""
     from test_withdraw_mail import delivered, two_mails
 
-    from javmem.repeats import _sole_back, hold_sole
+    from javmem.application.governance.repeats import _sole_back, hold_sole
 
     line = "提醒一下，12-09 到的是青柚那批瓷砖。"
     delivered(world, two_mails([line], [line]))

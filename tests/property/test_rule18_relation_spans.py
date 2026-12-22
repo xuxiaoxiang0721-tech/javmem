@@ -25,7 +25,6 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from props_world import BANKS, BOT, EAST, EXTERNAL, HARBOR, NOTE, OWNER, PINE, Line, Move, Packet, desk, tier
 
-
 moves = st.builds(Move, st.sampled_from([bank.name for bank in BANKS]), st.booleans(), st.one_of(st.none(), st.integers(1, 12)))
 
 

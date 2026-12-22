@@ -1,4 +1,4 @@
-"""看全部的身份：常驻查询程序、巡检、老路三处用同一个判断（javmem.access：see_all_names、sees_everything、see_all_allowed；
+"""看全部的身份：常驻查询程序、巡检、老路三处用同一个判断（javmem.domain.governance.access：see_all_names、sees_everything、see_all_allowed；
 提速第二回专审第 7 条）。身份、句子都是编的。"""
 
 from __future__ import annotations
@@ -10,8 +10,9 @@ import pytest
 from helpers import World
 from query_world import build_world
 
-from javmem import access, patrol
-from javmem.query import tools
+from javmem.application.operations import patrol
+from javmem.application.query import tools
+from javmem.domain.governance import access
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +92,7 @@ def test_calling_a_tool_directly_is_refused_too_and_the_two_reads_leave_no_gap(q
                                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
     """第四回专审第 3 条：那一道挪到 TOOLS 以后，直接调工具函数、run_tool 的不过它了；它自己读一回身份配置，读不了就放过去，工具紧接着
     再读成了一个看全部的身份，中间有空子。现在 run_tool、raw_search 拿各自读好的身份再核一回。包的那一层留着原工具的名字、说明。"""
-    from javmem.raw import raw_search
+    from javmem.application.query.raw_search import raw_search
 
     monkeypatch.setenv("JAVMEM_SEE_ALL", "never")
     settings = qworld.as_caller("owner-console").settings

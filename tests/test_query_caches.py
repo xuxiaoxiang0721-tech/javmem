@@ -14,12 +14,12 @@ import query_world
 from helpers import World
 from query_world import build_world
 
-from javmem.access import load_identity
-from javmem.config import ConfigError
-from javmem.ledger import connect_readonly
-from javmem.query import tools
-from javmem.query.view import LedgerView
-from javmem.zh import lexicon as lx
+from javmem.application.query import search as tools
+from javmem.application.query.view import LedgerView
+from javmem.domain.governance.access import load_identity
+from javmem.domain.language import lexicon as lx
+from javmem.infrastructure.storage.ledger import connect_readonly
+from javmem.shared.runtime.config import ConfigError
 
 
 @pytest.fixture(scope="module")
@@ -37,7 +37,7 @@ def view_of(world: World, caller: str) -> tuple[LedgerView, sqlite3.Connection]:
 def dictionary(world: World, caller: str) -> list[str]:
     view, conn = view_of(world, caller)
     try:
-        return tools._dictionary(view)
+        return tools.search_dictionary(view)
     finally:
         conn.close()
 

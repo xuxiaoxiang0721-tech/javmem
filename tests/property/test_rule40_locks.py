@@ -21,8 +21,8 @@ from hypothesis import strategies as st
 from props_world import Desk, Packet, desk, talk, tier
 
 HOLD = {
-    "收件锁": "from javmem.intake import intake_lock as take",
-    "写账锁": "from javmem.pipeline.write import WriteLock as take",
+    "收件锁": "from javmem.application.intake.intake import intake_lock as take",
+    "写账锁": "from javmem.application.extraction.write import WriteLock as take",
 }
 NEEDS = {  # 哪条命令要哪把锁（照各条命令的说明）
     "收件锁": [["intake"], ["withdraw", "--library", "prod", "--packet", "{packet}"], ["backup", "--to", "{staging}", "--wait", "0"]],

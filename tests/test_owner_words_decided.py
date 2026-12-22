@@ -20,7 +20,21 @@ from test_merging import proposal_of
 from test_merging_undo import merge_into
 from test_owner_words import decided
 from test_owner_words_dates import dated as by_date
-from test_owner_words_relations import AFTER, AGAIN, ASK_LINE, HELD, OWNER, PASTED, PoolSpot, open_pairs, open_review, rows, shape, state, told
+from test_owner_words_relations import (
+    AFTER,
+    AGAIN,
+    ASK_LINE,
+    HELD,
+    OWNER,
+    PASTED,
+    PoolSpot,
+    open_pairs,
+    open_review,
+    rows,
+    shape,
+    state,
+    told,
+)
 from test_owner_words_relations import run as run_one
 from test_relations_judge import judged as judged_c
 from test_relations_newold import ORDER
@@ -30,10 +44,10 @@ from test_relcheck import BANK, BROKER, NOTE, relation
 from test_withdraw_review import rebuilt_world
 from test_write import day_packet, deliver, write
 
-from javmem.cli import main
-from javmem.decisions import export_decisions, import_decisions
-from javmem.pipeline.merge import DIRECTIVE_PREFIX, TimelineSegment, entity_id_of, name_key, relation_timeline
-from javmem.review import EXPIRE_DAYS, decide, freeze, remind
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.review import EXPIRE_DAYS, decide, freeze, remind
+from javmem.domain.extraction.merge import DIRECTIVE_PREFIX, TimelineSegment, entity_id_of, name_key, relation_timeline
+from javmem.interfaces.commands.cli import main
 
 SONG = {"key": "e31", "mention": "松岚证券", "name": "松岚证券", "type": "公司或机构"}
 NOTE2 = {"key": "e32", "mention": "X2 票据", "name": "X2 票据", "type": "订单或合同"}

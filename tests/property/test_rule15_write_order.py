@@ -18,7 +18,21 @@ from pathlib import Path
 import pytest
 from hypothesis import assume, event, example, given
 from hypothesis import strategies as st
-from props_world import ARRIVALS, BOT, EAST, HARBOR, OWNER, Line, Move, Packet, arrival, desk, interrupted_write, talk, tier
+from props_world import (
+    ARRIVALS,
+    BOT,
+    EAST,
+    HARBOR,
+    OWNER,
+    Line,
+    Move,
+    Packet,
+    arrival,
+    desk,
+    interrupted_write,
+    talk,
+    tier,
+)
 
 SKIP = ("review_queue.quotes",)
 

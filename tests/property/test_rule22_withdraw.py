@@ -23,10 +23,24 @@ from pathlib import Path
 import pytest
 from hypothesis import assume, event, example, given
 from hypothesis import strategies as st
-from props_world import BOT, EXTERNAL, HARBOR, OWNER, Desk, Line, Move, Packet, arrival, desk, interrupted_after, talk, tier
+from props_world import (
+    BOT,
+    EXTERNAL,
+    HARBOR,
+    OWNER,
+    Desk,
+    Line,
+    Move,
+    Packet,
+    arrival,
+    desk,
+    interrupted_after,
+    talk,
+    tier,
+)
 
-import javmem.rebuild
-from javmem.cli import main
+import javmem.application.operations.rebuild
+from javmem.interfaces.commands.cli import main
 
 MARKER = "Vardo 船期的尾款是 83,910 元。"
 BOOKKEEPING = ("packets", "raw_sentences", "withdrawn_packets", "withdrawn_sentences", "withdrawn_texts", "quote_holders",
@@ -397,7 +411,7 @@ def test_a_rebuild_blocks_the_same_lines(template: Path, steps: list[tuple]) -> 
                 here.must("withdraw", "--library", "prod", "--undo", "--packet", gone.pop(pick % len(gone)))
         want = blocked_now(here)
         event(f"挡着 {len(want[1])} 句")
-        here.patch.setattr(javmem.rebuild, "javmem", same_process)
+        here.patch.setattr(javmem.application.operations.rebuild, "javmem", same_process)
         snap, target = here.root / "snap", here.root / "again" / "data"
         here.must("backup", "--to", str(snap))
         assert here.run("rebuild", "--from", str(snap), "--to", str(target), "--fake", "--fake-embeddings", "--dry-run") in (0, 1), here.transcript()

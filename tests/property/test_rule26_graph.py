@@ -17,8 +17,23 @@ from pathlib import Path
 
 from hypothesis import event, given
 from hypothesis import strategies as st
-from props_world import BOT, EXTERNAL, OWNER, Desk, Packet, desk, graph_attach, graph_digest, graph_gap, graph_sync, interrupted_after, talk, tier
+from props_world import (
+    BOT,
+    EXTERNAL,
+    OWNER,
+    Desk,
+    Packet,
+    desk,
+    graph_attach,
+    graph_digest,
+    graph_gap,
+    graph_sync,
+    interrupted_after,
+    talk,
+    tier,
+)
 from test_rule19_decisions_kept import ACTIONS, act, batches_of
+
 
 def act_here(here: Desk, action: str, pick: int, keep: str) -> str:
     """做一件人做的事（照规19 的那一套）；撤回在这里自己跑：接着图的账本撤回以后，图还没清，撤回说“有要看的”（退出码 1）。"""

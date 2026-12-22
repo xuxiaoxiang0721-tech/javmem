@@ -10,7 +10,7 @@ import pytest
 from helpers import ACCESS_YAML, SOURCES_YAML, World
 from hypothesis import settings
 
-from javmem.config import Settings
+from javmem.shared.runtime.config import Settings
 
 # 随机造输入的测试（hypothesis，D314）：平时、CI 每条一百个，每次造的一样（红了谁跑都红），不限时，不在仓库里留找到过的反例；
 # 合代码以前想多试的，python -m pytest --hypothesis-profile=deep：每条两万个，每次不一样；medium 每条两千个，tests/property 里
@@ -67,3 +67,16 @@ def world(tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Wo
     monkeypatch.setenv("JAVMEM_SOURCES_FILE", str(sources))
     monkeypatch.setenv("JAVMEM_ACCESS_FILE", str(access))
     return World(data_dir.resolve(), Settings.from_env())
+
+
+@pytest.fixture(autouse=True)
+def _put_the_query_embedder_back():
+    """回归的检索那一段（javmem.evaluation.regress.evidence._use_queries）为了只用存好的问话向量，把 javmem.application.graph.search.query_embedder
+    换成自己的、不换回来：命令行一个进程跑完就散，没事；测试都在一个进程里跑，换回去，再关掉这期间留着的检索器（它们拿着换过的
+    那个），免得排在后面的主图检索测试拿到它（块 1 把这些测试挪进 tests/extra 以后，它们排到了前面）。"""
+    import javmem.application.graph.search as search
+
+    original = search.query_embedder
+    yield
+    search.query_embedder = original
+    search.close_searchers()

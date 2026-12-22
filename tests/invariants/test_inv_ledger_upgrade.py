@@ -30,7 +30,15 @@ from pathlib import Path
 import pytest
 from inv_scope import FULL
 
-from javmem.ledger import LedgerError, Migration, connect, load_migrations, migrate, schema_version, transaction
+from javmem.infrastructure.storage.ledger import (
+    LedgerError,
+    Migration,
+    connect,
+    load_migrations,
+    migrate,
+    schema_version,
+    transaction,
+)
 
 MIGRATIONS = load_migrations()
 LATEST = len(MIGRATIONS)
@@ -314,7 +322,7 @@ import json, os, sys
 from pathlib import Path
 job = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 sys.path[:0] = job["path"]
-from javmem.ledger import Migration, connect, load_migrations, migrate
+from javmem.infrastructure.storage.ledger import Migration, connect, load_migrations, migrate
 migrations = load_migrations()
 index = job["index"]
 conn = connect(Path(job["ledger"]))
@@ -432,7 +440,7 @@ def test_released_migrations_never_change() -> None:
     """每个迁移文件的字节和钉的指纹一样；新加的要钉上（发出去以后就不再改，要改表加新文件）。"""
     from importlib import resources
 
-    folder = resources.files("javmem.ledger") / "migrations"
+    folder = resources.files("javmem.infrastructure.storage.ledger") / "migrations"
     found = {migration.name: hashlib.sha256((folder / migration.name).read_bytes()).hexdigest() for migration in MIGRATIONS}
     changed = sorted(name for name, digest in PINNED.items() if found.get(name) != digest)
     unpinned = sorted(set(found) - set(PINNED))

@@ -36,14 +36,15 @@ from hypothesis import strategies as st
 from query_world import build_world, chat, day_body, write_all
 from test_query_mcp import META
 
-from javmem.access import load_identity, sees
-from javmem.graph import search as gsearch
-from javmem.pipeline.window import Window
-from javmem.query import tools
-from javmem.query.common import can_be_searched
-from javmem.query.mcp import Server
-from javmem.zh import segment
-from javmem.zh.lexicon import merges_path
+from javmem.application.graph import search as gsearch
+from javmem.application.query import execution, tools
+from javmem.application.query import search as local_search
+from javmem.application.query.common import can_be_searched
+from javmem.domain.extraction.window import Window
+from javmem.domain.governance.access import load_identity, sees
+from javmem.domain.language import segment
+from javmem.domain.language.lexicon import merges_path
+from javmem.interfaces.query.mcp import Server
 
 # ---------- 编的问话 ----------
 
@@ -354,16 +355,16 @@ def test_a_new_alias_in_the_ledger_is_known_to_the_next_answer_in_the_same_progr
 
 PEEK = """
 import json, sys
-from javmem.config import Settings
-from javmem.ledger import connect_readonly
-from javmem.access import load_identity
-from javmem.query import tools
-from javmem.query.view import LedgerView
-from javmem.zh.segment import query_words
+from javmem.shared.runtime.config import Settings
+from javmem.infrastructure.storage.ledger import connect_readonly
+from javmem.domain.governance.access import load_identity
+from javmem.application.query import tools, execution, search as local_search
+from javmem.application.query.view import LedgerView
+from javmem.domain.language.segment import query_words
 s = Settings.from_env()
 identity = load_identity(s)
 conn = connect_readonly(s.library(identity.env).db_path)
-words = tools._dictionary(LedgerView(conn, identity, s, as_of=s.now()))
+words = local_search.search_dictionary(LedgerView(conn, identity, s, as_of=s.now()))
 conn.close()
 sys.stdout.write(json.dumps({"words": words, "cut": [query_words(q, words, slot=identity.name) for q in json.loads(sys.argv[1])]},
                             ensure_ascii=False))
@@ -381,14 +382,14 @@ def peek(world: World, caller: str, asked: list[str]) -> dict:
 
 
 def dictionary_here(world: World, caller: str) -> list[str]:
-    from javmem.ledger import connect_readonly
-    from javmem.query.view import LedgerView
+    from javmem.application.query.view import LedgerView
+    from javmem.infrastructure.storage.ledger import connect_readonly
 
     s = replace(world.settings, caller=caller)
     identity = load_identity(s)
     conn = connect_readonly(s.library(identity.env).db_path)
     try:
-        return list(tools._dictionary(LedgerView(conn, identity, s, as_of=s.now())))
+        return list(local_search.search_dictionary(LedgerView(conn, identity, s, as_of=s.now())))
     finally:
         conn.close()
 
@@ -512,7 +513,7 @@ ASKED_YUAN = [("desk-bot", "memory_search", {"query": "沅总跟的订单"}), ("
 
 def right_after_the_snapshot(monkeypatch: pytest.MonkeyPatch, change: object) -> None:
     """下一问拿了账本的快照（建好账本视图）、还没算词典的时候做一回 change（只一回）。"""
-    real = tools.LedgerView
+    real = execution.LedgerView
     done: list[bool] = []
 
     class View(real):  # type: ignore[misc, valid-type]
@@ -522,7 +523,7 @@ def right_after_the_snapshot(monkeypatch: pytest.MonkeyPatch, change: object) ->
                 done.append(True)
                 change()  # type: ignore[operator]
 
-    monkeypatch.setattr(tools, "LedgerView", View)
+    monkeypatch.setattr(execution, "LedgerView", View)
 
 
 def withdraw_alias(world: World, alias: str) -> None:

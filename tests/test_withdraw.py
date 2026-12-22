@@ -15,13 +15,13 @@ from helpers import CHAT_ID, World, build_packet
 from test_intake_recovery import crash_once
 from test_write import day_packet, deliver
 
-from javmem.cli import main
-from javmem.intake import intake_lock
-from javmem.ledger import connect_readonly, transaction
-from javmem.pipeline.store import ResultStore
-from javmem.pipeline.vectors import VectorCache, vector_key
-from javmem.raw import raw_search
-from javmem.withdraw import WithdrawError, withdraw
+from javmem.application.governance.withdraw import WithdrawError, withdraw
+from javmem.application.intake.intake import intake_lock
+from javmem.application.query.raw_search import raw_search
+from javmem.infrastructure.storage.ledger import connect_readonly, transaction
+from javmem.infrastructure.storage.store import ResultStore
+from javmem.infrastructure.storage.vectors import VectorCache, vector_key
+from javmem.interfaces.commands.cli import main
 
 P1 = "2026-11-01_2330_desk-bot"
 P2 = "2026-11-02_2330_desk-bot"
@@ -500,8 +500,8 @@ def test_a_frozen_fact_keeps_the_evidence_left_when_one_of_its_packets_is_withdr
     from test_withdraw_review import rebuilt_world
     from test_write import ship_extract, write
 
-    from javmem.decisions import export_decisions, import_decisions
-    from javmem.review import freeze
+    from javmem.application.governance.decisions import export_decisions, import_decisions
+    from javmem.application.governance.review import freeze
 
     first = day_packet("2026-11-01", "我：越南那批订单 11-15 出货。")
     second = day_packet("2026-11-02", "我：越南那批订单 11-15 出货。", source="books-bot")

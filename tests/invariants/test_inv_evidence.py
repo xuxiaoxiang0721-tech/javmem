@@ -18,8 +18,8 @@ from collections.abc import Mapping
 from helpers import World, build_packet
 from test_write import day_packet, deliver, write
 
-from javmem.pipeline.verify import fold
-from javmem.pipeline.window import Window
+from javmem.application.extraction.verify import fold
+from javmem.domain.extraction.window import Window
 
 NAMES = "甲乙丙丁戊己庚辛"
 

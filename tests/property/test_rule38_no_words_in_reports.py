@@ -12,11 +12,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from helpers import build_packet
 from hypothesis import event, given
 from hypothesis import strategies as st
 from props_world import OWNER, Desk, Line, Packet, desk, talk, tier
-
-from helpers import build_packet
 
 MARK = "Quill 记号"
 SECRET = "Kx7q-2031-wd"

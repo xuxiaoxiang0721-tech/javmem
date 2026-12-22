@@ -73,15 +73,15 @@ from test_share_fact import share
 from test_share_follow import open_share_reviews
 from test_write import write
 
-from javmem.decisions import export_decisions, import_decisions
-from javmem.graph.dirty import install_triggers
-from javmem.graph.sync import expected_lines
-from javmem.ledger import open_ledger, transaction
-from javmem.pipeline.merge import fact_id_of
-from javmem.pipeline.window import Window
-from javmem.pipeline.write import LedgerWriter
-from javmem.review import decide, freeze, open_items, remind
-from javmem.withdraw import export_records, withdraw
+from javmem.application.extraction.write import LedgerWriter
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.review import decide, freeze, open_items, remind
+from javmem.application.governance.withdraw import export_records, withdraw
+from javmem.application.graph.sync import expected_lines
+from javmem.domain.extraction.merge import fact_id_of
+from javmem.domain.extraction.window import Window
+from javmem.infrastructure.graph.dirty import install_triggers
+from javmem.infrastructure.storage.ledger import open_ledger, transaction
 
 SCOPES: list[Parts] = [(parts, tags) for parts in (("business",), ("research",), ("business", "research"))
                        for tags in ((), ("payroll",), ("private",))]

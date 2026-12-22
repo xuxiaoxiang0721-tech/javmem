@@ -10,10 +10,8 @@ from pathlib import Path
 import pytest
 from helpers import World, build_packet
 
-from javmem.cli import main
-from javmem.llm import FakeModel, ModelReply, Usage
-from javmem.pipeline.batch import load_queued
-from javmem.pipeline.recheck import (
+from javmem.application.extraction.batch import load_queued
+from javmem.application.extraction.recheck import (
     RECHECK_PROMPT_SHA256,
     RECHECK_PROMPT_VERSION,
     RECHECK_SCHEMA,
@@ -21,9 +19,11 @@ from javmem.pipeline.recheck import (
     load_recheck_prompt,
     recheck_fingerprint,
 )
-from javmem.pipeline.store import ResultStore
-from javmem.pipeline.verify import L4_VERSION
-from javmem.pipeline.window import build_windows
+from javmem.application.extraction.verify import L4_VERSION
+from javmem.domain.extraction.window import build_windows
+from javmem.infrastructure.models.llm import FakeModel, ModelReply, Usage
+from javmem.infrastructure.storage.store import ResultStore
+from javmem.interfaces.commands.cli import main
 
 FAKE_NAME = FakeModel().cache_name
 
@@ -79,8 +79,8 @@ def test_checked_by_says_how_facts_were_checked() -> None:
 
 def test_retry_failed_recheck_does_not_resend_l3_failures(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """复核失败了重调用 --retry-failed-recheck：L3 截断、拒答过的窗口不跟着重发（--retry-failed 只管 L3）。"""
-    import javmem.cli as cli
-    from javmem.llm import REFUSAL, ModelError, fake_extract
+    import javmem.interfaces.extraction.extract as cli
+    from javmem.infrastructure.models.llm import REFUSAL, ModelError, fake_extract
 
     world.drop("inbox/desk-bot", build_packet(stamp="2026-11-08_2330", body="## 原话 · 2026-11-08 10:30–10:40\n- [10:30] 我：第一批 30 箱。\n"))
     world.drop("inbox/desk-bot", build_packet(stamp="2026-11-09_2330", body="## 原话 · 2026-11-09 10:30–10:40\n- [10:30] 我：第二批 40 箱。\n"))

@@ -17,14 +17,14 @@ from test_relcheck import relation
 from test_share_fact import ask, draft, ids, share
 from test_write import write
 
-from javmem import share as sharing
-from javmem.cli import main
-from javmem.ledger import open_ledger
-from javmem.pipeline import precheck
-from javmem.pipeline.window import Window
-from javmem.query.tools import entity_card, memory_search
-from javmem.review import decide, open_items, remind
-from javmem.withdraw import withdraw
+from javmem.application.extraction import precheck
+from javmem.application.governance import share as sharing
+from javmem.application.governance.review import decide, open_items, remind
+from javmem.application.governance.withdraw import withdraw
+from javmem.application.query.tools import entity_card, memory_search
+from javmem.domain.extraction.window import Window
+from javmem.infrastructure.storage.ledger import open_ledger
+from javmem.interfaces.commands.cli import main
 
 JOB_LINE = "小李在示例贸易上班。"
 JOB_ID = "2026-12-07_2330_desk-bot"
@@ -174,7 +174,7 @@ def test_cli_relation(world: World, capsys: pytest.CaptureFixture[str]) -> None:
 def test_precheck_on_counts_the_share_as_owner_judged(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """进图前检查开着：视图只放谁认过的。共享写的说法是主人点了头的，事实、关系都算主人认的（说法那一栏只收 local、llm）。"""
     monkeypatch.setattr(precheck, "enabled", lambda *_, **__: True)
-    monkeypatch.setattr("javmem.query.view.precheck_enabled", lambda *_, **__: True)
+    monkeypatch.setattr("javmem.application.query.view.precheck_enabled", lambda *_, **__: True)
     fact = share(world, world.rows("SELECT fact_id FROM facts WHERE attribute = '工作单位'")[0][0])
     rel = share(world, job_relation(world))
     assert world.rows("SELECT judged_by FROM facts WHERE fact_id = ?", fact.item_id)[0][0] == "owner"

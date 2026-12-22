@@ -1,13 +1,12 @@
-"""软变化判定问 Claude 的设置（javmem.soft.settings，D314 ③）：默认值、代理只认本机、写错了报配置错误、不带密钥。
+"""软变化判定问 Claude 的设置（javmem.infrastructure.models.soft_settings，D314 ③）：默认值、代理只认本机、写错了报配置错误、不带密钥。
 从 tests/extra/test_soft_claude.py 原样挪回主包这边（减肥块 3）；KEY、settings 那边也借。样例都是编的。"""
 
 from __future__ import annotations
 
 import pytest
 
-from javmem.config import ConfigError
-from javmem.soft.settings import DEFAULT_MODEL, SoftSettings
-
+from javmem.infrastructure.models.soft_settings import DEFAULT_MODEL, SoftSettings
+from javmem.shared.runtime.config import ConfigError
 
 KEY = "sk-test-not-a-real-key-0000"
 

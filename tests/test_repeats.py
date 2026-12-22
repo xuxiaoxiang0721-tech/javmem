@@ -1,4 +1,4 @@
-"""撤回过的话，Bot 又原样说了一遍，挡住（javmem.repeats，D343）；同一个包换了版本、说话人变了，点名撤回的照样算（raw.index）。
+"""撤回过的话，Bot 又原样说了一遍，挡住（javmem.application.governance.repeats，D343）；同一个包换了版本、说话人变了，点名撤回的照样算（raw.index）。
 
 点名撤回过的事实，Bot 换个说法又说的在 test_withdrawn_facts.py（D354）；整本重建的在 test_rebuild.py；随机的在 property/test_rule22_withdraw.py。"""
 
@@ -13,15 +13,15 @@ from helpers import World, build_packet
 from test_rebuild import bytes_have, chat, fake_round, q
 from test_write import deliver
 
-from javmem.audit import describe, packet_trail
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.patrol import patrol_report
-from javmem.pipeline.merge import name_key
-from javmem.raw import sentence_hash
-from javmem.raw.said import same as same_words
-from javmem.repeats import RECOUNTED, REPEATED, _pieces, said_by_a_bot
-from javmem.withdraw import _import_records, export_records, purge, unwithdraw, withdraw
+from javmem.application.governance.audit import describe, packet_trail
+from javmem.application.governance.repeats import RECOUNTED, REPEATED, _pieces, said_by_a_bot
+from javmem.application.governance.withdraw import _import_records, export_records, purge, unwithdraw, withdraw
+from javmem.application.operations.patrol import patrol_report
+from javmem.domain.extraction.merge import name_key
+from javmem.domain.intake.said import same as same_words
+from javmem.infrastructure.storage.raw_index import sentence_hash
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 SAID = "青柚那批瓷砖 12 月 9 日到港，一共 83 箱。"
 HELLO = "老周 9 点到仓库。"
@@ -123,7 +123,7 @@ LEADS = "🔴🟠🟡🔄📈📉"  # Bot 放在句首当重点记号的（4a）
 def test_a_mark_at_the_start_only_for_emphasis_is_left_out_too(one: str, other: str, alike: bool) -> None:
     """4a（审阅 review-wd 剩的低，u17_keys）：Bot 常在句首放个 🔴🟠🟡🔄📈📉、后面空一格，当重点记号，不是“没通过、等着、涨”：比撤回过的话时，
     去掉了也比一回。❌🚫⏳ 有意思，不去；不在句首的、后面没跟空白的不算。same 不动：同一个包换了版本（raw.index）照旧。"""
-    from javmem.raw.said import alike as alike_words
+    from javmem.domain.intake.said import alike as alike_words
 
     assert alike_words(one, other) is alike_words(other, one) is alike
     assert not same_words(SAID, f"🔴 {SAID}")
@@ -268,7 +268,7 @@ def test_words_that_still_count_elsewhere_count_however_they_are_written(world: 
 
 def test_the_search_for_the_same_words_survives_marks_put_anywhere() -> None:
     """找“别处一样的话”靠几小段查全文索引：一段被记号断开，别的段还在。"""
-    from javmem.zh.search import searchable
+    from javmem.domain.language.search import searchable
 
     for text in (SAID, "8/13 先发 5 箱，OK 的话 12:30 装车", "Kovalt earnings next week at 14:30"):
         pieces = _pieces(text)
@@ -762,7 +762,7 @@ def test_a_named_line_stays_withdrawn_when_its_speaker_changes(world: World, clo
 def test_a_moved_line_stays_withdrawn_as_moved_when_its_speaker_changes(world: World, clock, who: str) -> None:  # noqa: ANN001
     """挪走撤的那句（MOVED_CAUSE：批注挪了格、删了重写，D496、D500），包的新一版里换了说话人：照包号加原话认，还是撤回的，原因照旧记
     moved（不挡 Bot 以后复述）；再变一回也认得出。原来只跟点名撤回的走，挪走撤的换了说话人就回来了（D500 复审 B）。"""
-    from javmem.raw.index import MOVED_CAUSE
+    from javmem.infrastructure.storage.raw_index import MOVED_CAUSE
 
     deliver(world, chat("2026-11-01", f"我：{SAID}", f"我：{HELLO}"))
     clock("11-02T08:00")
@@ -779,7 +779,7 @@ def test_a_moved_line_stays_withdrawn_as_moved_when_its_speaker_changes(world: W
 def test_a_moved_line_relabelled_to_a_bot_is_not_given_back_by_the_repeat_check(world: World, clock, how: str) -> None:  # noqa: ANN001
     """挪走撤的那句（MOVED_CAUSE），包的新一版里改成了 Bot 说的；同一句别处点名撤回过、整包撤回过：它不是 Bot 又说了一遍挡下的，
     Bot 又说的那一套（settle）不管它，不当成挡错了放回来，记录还是 moved（D482 第十五节第 4 条 repeats.settle）。"""
-    from javmem.raw.index import MOVED_CAUSE
+    from javmem.infrastructure.storage.raw_index import MOVED_CAUSE
 
     other = "2026-11-01_2331_desk-bot"
     deliver(world, chat("2026-11-01", f"我：{SAID}", f"我：{HELLO}"), chat("2026-11-01", f"老周：{SAID}").replace("_2330_desk-bot", "_2331_desk-bot"))

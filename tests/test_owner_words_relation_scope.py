@@ -11,9 +11,9 @@ from scope_world import NARROW, PAY, chat, new_world, take
 from test_owner_words_relations import bank_moves
 from test_write import write
 
-from javmem.ledger import open_ledger
-from javmem.review import decide, freeze, open_items
-from javmem.zh import segment
+from javmem.application.governance.review import decide, freeze, open_items
+from javmem.domain.language import segment
+from javmem.infrastructure.storage.ledger import open_ledger
 
 FIRST, SECOND = "2031-03-07", "2031-03-08"
 HIS_LINE, LETTER_LINE = "X1 票据在海港银行。", "all-bot：[外部:邮件] 行里来信，X1 票据转到东岸证券了。"

@@ -16,12 +16,12 @@ from pathlib import Path
 import pytest
 from helpers import World, build_packet
 
-from javmem.config import ConfigError, Settings
-from javmem.patrol import run_patrol
-from javmem.pipeline.batch import load_queued, queued_packets
-from javmem.pipeline.write import writer_options
-from javmem.raw import raw_search
-from javmem.sources import load_registry
+from javmem.application.extraction.batch import load_queued, queued_packets
+from javmem.application.extraction.write import writer_options
+from javmem.application.operations.patrol import run_patrol
+from javmem.application.query.raw_search import raw_search
+from javmem.domain.intake.sources import load_registry
+from javmem.shared.runtime.config import ConfigError, Settings
 
 SOURCES = """\
 domains: [business, finance, general]

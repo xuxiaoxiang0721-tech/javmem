@@ -12,21 +12,22 @@ from pathlib import Path
 
 import pytest
 from helpers import World
+from memory_graph import MemoryGraph
 from test_graph import PACKET_IDS, PACKETS, TZ, assert_matches_ledger, connect_graph, ledger, rich_extract, run_sync
 from test_merging import merged_world  # noqa: F401  合并那条测试用它的账本
 from test_review import frozen_and_contradicted, reviews
 from test_write import deliver, write
 
-from javmem.cli import main
-from javmem.graph import hook, neo
-from javmem.graph.gate import AdmitAll
-from memory_graph import MemoryGraph
-from javmem.graph.project import Projector
-from javmem.graph.sync import enable, graph_lock, needs_full
-from javmem.ledger import transaction
-from javmem.pipeline import precheck
-from javmem.pipeline.vectors import VectorCache, vector_key
-from javmem.withdraw import withdraw
+from javmem.application.extraction import precheck
+from javmem.application.governance.withdraw import withdraw
+from javmem.application.graph import hook
+from javmem.application.graph.project import Projector
+from javmem.application.graph.sync import enable, graph_lock, needs_full
+from javmem.infrastructure.graph import neo
+from javmem.infrastructure.graph.gate import AdmitAll
+from javmem.infrastructure.storage.ledger import transaction
+from javmem.infrastructure.storage.vectors import VectorCache, vector_key
+from javmem.interfaces.commands.cli import main
 
 SHIP_15 = "越南那批订单出货日期是 11-15"  # 只有第二包说过（PACKETS[1]）
 

@@ -1,4 +1,4 @@
-"""明说才放（D387 ①，javmem.outward）：话题里格的话，主人或这个话题的管理人明说了，才抄一份到外格。
+"""明说才放（D387 ①，javmem.application.governance.outward）：话题里格的话，主人或这个话题的管理人明说了，才抄一份到外格。
 
 包、人名、话都是编的（管理人“林管理”“赵管理”，同事“王同事”），员工编号这一层在 Wake 打包程序里（认上了才写名单上的名字，
 认不上的同名加“（不是管理人）”），这里照它写出来的样子造包。模型、向量都不调。
@@ -17,17 +17,17 @@ import yaml
 from helpers import ACCESS_YAML, SHANGHAI, SOURCES_YAML, World, build_packet
 from test_write import l3_fact, write
 
-from javmem import outward
-from javmem import share as sharing
-from javmem.cli import main
-from javmem.config import ConfigError, Settings
-from javmem.decisions import export_decisions, import_decisions
-from javmem.ledger import open_ledger
-from javmem.intake import run_intake
-from javmem.patrol import acknowledge, patrol_report
-from javmem.pipeline.window import Window
-from javmem.raw import raw_search
-from javmem.sources import load_registry
+from javmem.application.governance import outward
+from javmem.application.governance import share as sharing
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.intake.intake import run_intake
+from javmem.application.operations.patrol import acknowledge, patrol_report
+from javmem.application.query.raw_search import raw_search
+from javmem.domain.extraction.window import Window
+from javmem.domain.intake.sources import load_registry
+from javmem.infrastructure.storage.ledger import open_ledger
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import ConfigError, Settings
 
 DAY = "2026-12-18"
 NOON = datetime(2026, 12, 18, 12, 0, tzinfo=SHANGHAI)
@@ -169,7 +169,7 @@ def test_inner_original_is_untouched_and_does_not_follow(world: World) -> None:
     before = [tuple(one) for one in world.rows("SELECT sentence_id, text, withdrawn_at FROM raw_sentences WHERE packet_id = ?",
                                                  f"{DAY}_0902_waker-lark")]
     assert all(one[2] is None for one in before)
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     withdraw(world.settings, "prod", packets=[f"{DAY}_0902_waker-lark"])  # 里面撤了，外面不跟（D387）
     scan(world)
@@ -531,7 +531,7 @@ def test_withdrawn_directly_is_marked_undone(world: World) -> None:
     manager_said(world)
     manager_confirms(world)
     scan(world)
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     withdraw(world.settings, "prod", packets=[str(releases(world)[0]["packet_id"])])
     assert scan(world).undone == [1]
@@ -611,7 +611,7 @@ def test_rebuild_carries_the_list_and_never_releases_twice(world: World, tmp_pat
 def test_cycle_runs_outward_after_intake(world: World) -> None:
     from test_cycle import Stages, make_args
 
-    from javmem.cycle import run_cycle
+    from javmem.application.operations.cycle import run_cycle
 
     stages = Stages()
     run_cycle(make_args(), world.settings, out=lambda _: None, runner=stages)
@@ -626,7 +626,7 @@ def test_cycle_runs_outward_after_intake(world: World) -> None:
 def test_cycle_keeps_going_when_outward_is_busy(world: World) -> None:
     from test_cycle import Stages, make_args
 
-    from javmem.cycle import run_cycle
+    from javmem.application.operations.cycle import run_cycle
 
     said: list[str] = []
     stages = Stages(outward=3)
@@ -651,7 +651,7 @@ def test_personal_numbers(text: str, kinds: list[str]) -> None:
 
 def test_bot_list_check_skips_outward_sources(world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """别名表写了 Bot 名单时，出包的对话来源都要在名单里（D92）；放出来源不是 Bot，不要求。"""
-    from javmem.pipeline.write import writer_options
+    from javmem.application.extraction.write import writer_options
 
     names = ["desk-bot", "books-bot", "trial-bot", "waker-lark", "waker-lark-group", "grok-lark", "grok-kite", "waker-wren"]
     lexicon = tmp_path / "lexicon.yaml"
@@ -772,7 +772,7 @@ def test_withdrawn_packet_is_not_delivered_again(world: World) -> None:
     manager_said(world)
     manager_confirms(world)
     scan(world)
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     withdraw(world.settings, "prod", packets=[str(releases(world)[0]["packet_id"])])
     world.execute("UPDATE outward_releases SET state = 'pending'")  # 比如整本重建导回时记成了没放完
@@ -795,7 +795,7 @@ def test_rebuild_import_marks_a_directly_withdrawn_release_undone(world: World, 
             other.drop(f"inbox/{source}", path.read_text(encoding="utf-8"), name=path.name)
     rebuilding(other)
     run_intake(other.settings, outward_rebuild=True)  # 整本重建的收件照归档收放出来源的包（rebuild 给 intake --outward-rebuild）
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     packet = str(releases(world)[0]["packet_id"])
     withdraw(other.settings, "prod", packets=[packet])
@@ -807,7 +807,7 @@ def test_rebuild_import_marks_a_directly_withdrawn_release_undone(world: World, 
 
 
 def test_purging_the_released_copy_wipes_the_list(world: World) -> None:
-    from javmem.withdraw import purge
+    from javmem.application.governance.withdraw import purge
 
     manager_said(world)
     manager_confirms(world)
@@ -820,7 +820,7 @@ def test_purging_the_released_copy_wipes_the_list(world: World) -> None:
 
 
 def test_purging_the_inner_original_cancels_what_is_not_out_yet(world: World) -> None:
-    from javmem.withdraw import purge, withdraw
+    from javmem.application.governance.withdraw import purge, withdraw
 
     feed(world, "grok-lark", chat("grok-lark", ("08:00", "我：有事打 13800138000。"), domain="[lark]",
                                       packet_id=f"{DAY}_0800_grok-lark"))
@@ -838,7 +838,7 @@ def test_purging_the_inner_original_cancels_what_is_not_out_yet(world: World) ->
 
 def rebuilding(world: World, **state: object) -> None:
     """把这个数据目录写成整本重建正在收包的样子：rebuild 自己写的 rebuild/state.json（样子对、没建完、还有库没收完包）。"""
-    from javmem.rebuild import STATE_DIR, STATE_FILE, STATE_FORMAT
+    from javmem.application.operations.rebuild import STATE_DIR, STATE_FILE, STATE_FORMAT
 
     body = {"format": STATE_FORMAT, "finished": False, "libraries": {"prod": {"done": ["withdrawals"]}, "test": {"done": []}}}
     path = world.data / STATE_DIR / STATE_FILE
@@ -921,7 +921,7 @@ def test_pending_release_with_a_moved_target_is_not_delivered(world: World, tmp_
 
 
 def test_held_release_is_dropped_when_its_confirm_was_withdrawn(world: World) -> None:
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     feed(world, "grok-lark", chat("grok-lark", ("10:00", "我：这句放到群里。"), ("10:01", readback("grok-lark", "7310", "云雀群", "有事打 13800138000。")),
                                       ("10:02", "我：确认放出 7310"), domain="[lark]", packet_id=f"{DAY}_1002_grok-lark"))
@@ -934,7 +934,7 @@ def test_held_release_is_dropped_when_its_confirm_was_withdrawn(world: World) ->
 
 
 def test_withdrawn_private_still_holds(world: World) -> None:
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     feed(world, "grok-lark", chat("grok-lark", ("08:00", "我：老宅密码锁是我生日。"), domain="[lark]", privacy="private",
                                       packet_id=f"{DAY}_0800_grok-lark"))
@@ -946,7 +946,7 @@ def test_withdrawn_private_still_holds(world: World) -> None:
 
 
 def test_purge_removes_waiting_notices(world: World, tmp_path: Path) -> None:
-    from javmem.withdraw import purge
+    from javmem.application.governance.withdraw import purge
 
     manager_said(world)
     manager_confirms(world)
@@ -1010,7 +1010,7 @@ def test_a_same_id_fake_that_got_in_first_is_withdrawn_and_the_release_dropped(w
     packet = str(row["packet_id"])
     other.drop("inbox/outward-lark", fake_of(packet))
     # 有放出清单的账本不许 --outward-rebuild（v0.12.1 复审第 8 条）：这里当有人绕过了那一关，核后面这一道
-    monkeypatch.setattr("javmem.intake._refuse_outward_rebuild_on_a_live_ledger", lambda settings: None)
+    monkeypatch.setattr("javmem.application.intake.intake._refuse_outward_rebuild_on_a_live_ledger", lambda settings: None)
     run_intake(other.settings, outward_rebuild=True)
     assert other.packet_row(packet) is not None
     report = outward.scan(other.settings, "prod")
@@ -1036,7 +1036,7 @@ def test_a_swapped_active_packet_is_withdrawn(world: World, tmp_path: Path) -> N
 
 def test_a_repended_release_whose_confirm_was_withdrawn_is_not_sent_again(world: World, tmp_path: Path) -> None:
     """整本重建导回、记成没放完的那一条：确认那一句在新账本里撤回了，就不再投。"""
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     row, data = released_once(world)
     other = rebuilt(world, tmp_path, "fresh-d", "waker-lark")
@@ -1050,7 +1050,7 @@ def test_a_repended_release_whose_confirm_was_withdrawn_is_not_sent_again(world:
 
 def test_purging_the_readback_packet_wipes_what_is_not_out(world: World, tmp_path: Path) -> None:
     """主人放的那条带敏感、等再确认，读回、确认所在的包彻底删除了：清单里的原话、发件箱里那张等确认的通知一起抹掉。"""
-    from javmem.withdraw import purge, withdraw
+    from javmem.application.governance.withdraw import purge, withdraw
 
     packet = f"{DAY}_1002_grok-lark"
     feed(world, "grok-lark", chat("grok-lark", ("10:00", "我：这句放到群里。"),
@@ -1066,7 +1066,7 @@ def test_purging_the_readback_packet_wipes_what_is_not_out(world: World, tmp_pat
 
 
 def test_purging_the_inner_original_keeps_the_sent_notice_of_an_active_release(world: World, tmp_path: Path) -> None:
-    from javmem.withdraw import purge, withdraw
+    from javmem.application.governance.withdraw import purge, withdraw
 
     manager_said(world)
     manager_confirms(world)
@@ -1095,7 +1095,7 @@ def stuck_release(world: World) -> dict[str, object]:
 
 def test_a_stuck_release_dropped_for_withdrawn_words_takes_its_packet_down_at_once(world: World) -> None:
     """卡在中间的一条，原话撤回了不放：已经收进来的小包这一回就撤回，不多活一轮。"""
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     row = stuck_release(world)
     withdraw(world.settings, "prod", packets=[f"{DAY}_0902_waker-lark"])
@@ -1140,7 +1140,7 @@ def test_cli_approve_takes_down_a_same_id_fake_it_runs_into(world: World, tmp_pa
     packet = str(first["packet_id"])
     other.drop("inbox/outward-lark", fake_of(packet))
     # 有放出清单的账本不许 --outward-rebuild（v0.12.1 复审第 8 条）：这里当有人绕过了那一关，核后面这一道
-    monkeypatch.setattr("javmem.intake._refuse_outward_rebuild_on_a_live_ledger", lambda settings: None)
+    monkeypatch.setattr("javmem.application.intake.intake._refuse_outward_rebuild_on_a_live_ledger", lambda settings: None)
     run_intake(other.settings, outward_rebuild=True)
     report = outward.approve(other.settings, "prod", 2)
     assert report.released == [2] and report.undone == [1] and report.problems
@@ -1250,7 +1250,7 @@ def test_nobody_but_javmem_writes_the_from_private_mark(world: World, tmp_path: 
 def test_released_private_words_keep_the_mark_after_the_private_original_is_gone(world: World) -> None:
     """主人把 private 的一句放到 Lark 群（那份带 from-private），private 原包后来彻底删除了；他再从总管那儿把同一句放到
     Wren 群：只找得到 Lark 群那一份（原因只有 from-private），Wren 群那一份也要带 from-private，点名共享照样拦（第五回审阅）。"""
-    from javmem.withdraw import purge, withdraw
+    from javmem.application.governance.withdraw import purge, withdraw
 
     feed(world, "grok-lark", chat("grok-lark", ("08:00", f"我：{SECRET}"), domain="[lark]", privacy="private",
                                       packet_id=f"{DAY}_0800_grok-lark"))
@@ -1442,7 +1442,7 @@ def test_a_held_notice_says_whose_words_without_the_words(world: World, tmp_path
 
 def test_withdrawing_or_purging_the_original_says_the_copy_is_still_out(world: World) -> None:
     """撤回、彻底删除里面那句所在的包，外面那份照旧在群里（独立的一份）：报告里说一声，带上撤的命令（复审第 4 条）。"""
-    from javmem.withdraw import purge, withdraw
+    from javmem.application.governance.withdraw import purge, withdraw
 
     manager_said(world)
     manager_confirms(world)
@@ -1453,7 +1453,7 @@ def test_withdrawing_or_purging_the_original_says_the_copy_is_still_out(world: W
 
 
 def test_withdrawing_the_one_sentence_says_the_copy_is_still_out(world: World) -> None:
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     manager_said(world)
     manager_confirms(world)
@@ -1463,7 +1463,7 @@ def test_withdrawing_the_one_sentence_says_the_copy_is_still_out(world: World) -
 
 
 def test_purging_the_original_of_a_held_release_says_it_was_dropped(world: World) -> None:
-    from javmem.withdraw import purge, withdraw
+    from javmem.application.governance.withdraw import purge, withdraw
 
     feed(world, "waker-lark", chat("waker-lark", ("08:00", "我：有事打 13800138000。"), domain="[lark]",
                                        packet_id=f"{DAY}_0800_waker-lark"))
@@ -1542,7 +1542,7 @@ def test_a_held_release_is_dropped_when_its_original_packet_gets_a_new_revision(
 
 def test_purging_one_revision_of_the_original_wipes_what_is_not_out(world: World) -> None:
     """只删一版的彻底删除也照“第几版”抹：还没放出去的取消、字抹掉（复审 5-4）。"""
-    from javmem.withdraw import purge
+    from javmem.application.governance.withdraw import purge
 
     lines = (("08:00", "我：有事打 13800138000。"),)
     feed(world, "waker-lark", chat("waker-lark", *lines, domain="[lark]", packet_id=f"{DAY}_0800_waker-lark"))
@@ -1623,7 +1623,7 @@ def test_owner_repeating_a_colleagues_words_later_is_still_relayed(world: World)
 
 def test_owner_words_he_withdrew_are_his_again_when_he_releases_them(world: World) -> None:
     """主人自己撤回过的一句、别人没说过：他现在叫放，照旧写“我”（撤回了的不算证据，也不算成别人的话）。"""
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     feed(world, "waker-lark", chat("waker-lark", ("08:00", "我：停车场周六关门。"), domain="[lark]",
                                        packet_id=f"{DAY}_0800_waker-lark"))
@@ -1647,7 +1647,7 @@ def test_others_words_behind_a_line_marker_are_relayed(world: World, line: str, 
 
 def test_names_come_only_from_live_lines_in_this_topic(world: World) -> None:
     """转述里写的名字只从这个话题里格、没撤回的句子里取（v0.12.1 复审第 3 条）：别的话题里说的、撤回了的，只写 [转发]。"""
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     feed(world, "waker-wren", chat("waker-wren", ("08:00", f"{COLLEAGUE}：我下个月离职。"), domain="[wren]",
                                    packet_id=f"{DAY}_0800_waker-wren"))
@@ -1673,7 +1673,7 @@ def test_a_name_javmem_writes_passes_the_same_checks(world: World, name: str) ->
 
 def test_original_withdrawn_after_the_confirm_but_before_the_scan_is_not_released(world: World) -> None:
     """10:02 确认、12:05 撤回原包、12:10 这一轮才记下：照样不放（撤回的先后从确认那一句说出来的时刻算，v0.12.1 复审第 7 条）。"""
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     feed(world, "waker-lark", chat("waker-lark", ("08:00", f"{COLLEAGUE}：周五团建取消。"), domain="[lark]",
                                        packet_id=f"{DAY}_0800_waker-lark"))
@@ -1684,7 +1684,7 @@ def test_original_withdrawn_after_the_confirm_but_before_the_scan_is_not_release
 
 
 def test_withdrawn_in_the_same_second_as_the_record_counts_as_after(world: World) -> None:
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     feed(world, "waker-lark", chat("waker-lark", ("08:00", f"{COLLEAGUE}：有事打 13800138000。"), domain="[lark]",
                                        packet_id=f"{DAY}_0800_waker-lark"))
@@ -1858,7 +1858,7 @@ def test_a_colleagues_words_read_back_without_the_question_mark_are_still_relaye
 
 def test_private_withdrawn_before_the_confirm_goes_out_after_reapproval(world: World) -> None:
     """撤回过、还没彻底删的 private：确认以前撤回的不算“原话撤回了”，主人再确认以后照放（a0738fb 复审核过的，守着）。"""
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     private_said(world, "我：客户辛的底价是二十万。")
     withdraw(world.at(NOON - timedelta(hours=3)).settings, "prod", packets=[f"{DAY}_0800_waker-lark"])  # 09:00 撤回
@@ -1968,7 +1968,7 @@ def test_a_colleagues_words_typed_over_two_lines_are_still_relayed(world: World)
 
 @pytest.mark.parametrize("line", ["waker-lark：🔴 客户丙的底价是九十万。", "我：🔴 客户丙的底价是九十万。"])
 def test_private_line_with_a_leading_highlight_mark_still_waits_for_the_owner(world: World, line: str) -> None:
-    """句首的重点记号（🔴 加空格，Bot 常这么写，raw.said 4a）：读回去掉了它也认得出（宽的比法带上去掉记号的写法，跟 javmem.repeats 一样）。"""
+    """句首的重点记号（🔴 加空格，Bot 常这么写，raw.said 4a）：读回去掉了它也认得出（宽的比法带上去掉记号的写法，跟 javmem.application.governance.repeats 一样）。"""
     said_at_eight(world, line, privacy="private")
     owner_releases(world, "客户丙的底价是九十万。")
     scan(world)
@@ -2024,8 +2024,8 @@ def test_a_retract_of_a_released_original_says_the_copy_is_still_out(noted: Worl
     """主人在 Obsidian 云雀格写了一条批注，后来叫机器人放到群里、确认了、放出去了；再后来在 Obsidian 里删了它，一轮里 javmem retract
     把里面那句撤了。外面那份照旧在群里（独立的一份，D387），可原来 retract 把 withdraw 的报告整个扔了，谁都不知道：现在跟手动撤回一样说一声
     （带撤的命令），算要看的（退出码 1）。"""
-    from javmem import retract
-    from javmem.raw import sentence_hash
+    from javmem.application.governance import retract
+    from javmem.infrastructure.storage.raw_index import sentence_hash
 
     feed(noted, "obsidian-lark", chat("obsidian-lark", ("09:00", f"我：{RENT}"), domain="[lark]", packet_id=NOTE))
     owner_releases(noted, RENT)
@@ -2055,7 +2055,7 @@ def test_the_withdraw_and_purge_commands_print_that_the_copy_is_still_out(world:
     scan(world)
     packet = f"{DAY}_0902_waker-lark"
     if how == "purge":  # 彻底删除只删撤回了的包
-        from javmem.withdraw import withdraw
+        from javmem.application.governance.withdraw import withdraw
 
         withdraw(world.settings, "prod", packets=[packet])
     capsys.readouterr()

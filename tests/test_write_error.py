@@ -15,11 +15,11 @@ from test_queue_failed import failed_items
 from test_rebuild import rebuild, snapshot, stocked  # noqa: F401 - stocked 是夹具
 from test_write import checked_items, day_packet, deliver, ship_extract, write
 
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.ledger import open_ledger
-from javmem.patrol import extraction_message
-from javmem.pipeline.write import LedgerWriter
+from javmem.application.extraction.write import LedgerWriter
+from javmem.application.operations.patrol import extraction_message
+from javmem.infrastructure.storage.ledger import open_ledger
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 WRITE = ["write", "--library", "prod", "--fake", "--fake-embeddings"]
 DAYS = ("2026-11-01", "2026-11-03", "2026-11-05")
@@ -217,7 +217,7 @@ def test_a_rebuild_stops_at_the_write_and_goes_on_from_there(
     stocked: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
 ) -> None:
     """整本重建：有窗口没写上就停在写账这一步——后面导主人的决定要对着写全了的账；毛病没了再跑一遍，接着写、接着导。"""
-    import javmem.rebuild as rb
+    import javmem.application.operations.rebuild as rb
 
     staging = snapshot(stocked, tmp_path)
     target = tmp_path / "rebuilt"
@@ -260,4 +260,3 @@ def test_the_ledger_is_not_left_in_a_transaction(world: World, monkeypatch: pyte
     other.execute("BEGIN IMMEDIATE")
     other.execute("ROLLBACK")
     other.close()
-

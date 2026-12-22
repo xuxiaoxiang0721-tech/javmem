@@ -22,26 +22,26 @@ import itertools
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from javmem import cycle
-from javmem.pipeline.precheck import FACTS
-from javmem.pipeline.preb import PRE_B_VERSION
-from javmem.pipeline.reljudge import RELATIONS
-from javmem.usage import TokenLedger
+from javmem.application.extraction.preb import PRE_B_VERSION
+from javmem.application.extraction.precheck import FACTS
+from javmem.application.extraction.reljudge import RELATIONS
+from javmem.application.operations import cycle
+from javmem.shared.runtime.usage import TokenLedger
 
 ROOT = Path(__file__).resolve().parents[2]
 PAID, LOCAL, APART = "花钱，算进封顶", "本机，不算进封顶", "另记一个标签，不在一轮里"
 
 # (文件, 函数) → (哪一种, 标签怎么来的)
 WRITERS: dict[tuple[str, str], tuple[str, str]] = {
-    ("src/javmem/pipeline/extract.py", "_Run.record"): (PAID, "抽取（连复核、判断 C 第二档）调模型，标签就是这一回的（一轮的 cycle-库-日子-时刻）"),
-    ("src/javmem/pipeline/preb.py", "PreB._record"): (LOCAL, "预处理 B 问本机模型：这一回的标签加 -b4"),
-    ("src/javmem/pipeline/preb.py", "PreB._record_embed"): (LOCAL, "预处理 B 问本机向量服务：同上"),
-    ("src/javmem/pipeline/reljudge.py", "_LocalRun._record"): (LOCAL, "判断 C、进图前检查的本机那一档：这一回的标签加判断的版本"),
-    ("src/javmem/cli.py", "_cmd_write.record"): (LOCAL, "写账算向量：一轮给的标签加 -vectors"),
-    ("src/javmem/graph/hook.py", "embedding_recorder.record"): (LOCAL, "同步主图给关系算向量：用写账那一回的标签（一轮里带 -vectors）"),
-    ("src/javmem/share.py", "_fill.record"): (APART, "点名共享算向量：标签 share-库"),
-    ("extra/src/javmem/side/graph.py", "Recorder.record"): (APART, "Graphiti 支线：自己的标签，平时不跑"),
-    ("src/javmem/versions.py", "_probe_recorder.record"): (APART, "javmem versions 的探针：自己的标签"),
+    ("src/javmem/application/extraction/extract.py", "ModelRun.record"): (PAID, "抽取（连复核、判断 C 第二档）调模型，标签就是这一回的（一轮的 cycle-库-日子-时刻）"),
+    ("src/javmem/application/extraction/preb.py", "PreB._record"): (LOCAL, "预处理 B 问本机模型：这一回的标签加 -b4"),
+    ("src/javmem/application/extraction/preb.py", "PreB._record_embed"): (LOCAL, "预处理 B 问本机向量服务：同上"),
+    ("src/javmem/application/extraction/reljudge.py", "_LocalRun._record"): (LOCAL, "判断 C、进图前检查的本机那一档：这一回的标签加判断的版本"),
+    ("src/javmem/interfaces/extraction/write.py", "_cmd_write.record"): (LOCAL, "写账算向量：一轮给的标签加 -vectors"),
+    ("src/javmem/application/graph/hook.py", "embedding_recorder.record"): (LOCAL, "同步主图给关系算向量：用写账那一回的标签（一轮里带 -vectors）"),
+    ("src/javmem/application/governance/share.py", "_fill.record"): (APART, "点名共享算向量：标签 share-库"),
+    ("src/javmem/application/comparison/graph.py", "Recorder.record"): (APART, "Graphiti 支线：自己的标签，平时不跑"),
+    ("src/javmem/application/operations/versions.py", "_probe_recorder.record"): (APART, "javmem versions 的探针：自己的标签"),
 }
 LOCAL_SUFFIXES = (f"-{PRE_B_VERSION}", f"-{RELATIONS.version}", f"-{FACTS.version}", cycle.VECTOR_SUFFIX)
 

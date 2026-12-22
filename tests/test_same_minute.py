@@ -21,10 +21,18 @@ from test_relations_write import view
 from test_relcheck import BANK, BROKER
 from test_write import deliver, facts, l3_fact, ship_extract, write
 
-from javmem.pipeline.correct import correction_sentence
-from javmem.pipeline.merge import GroupFact, Statement, Succession, relation_timeline, said_after, said_key, succession
-from javmem.raw.sentences import sentence_order
-from javmem.review import freeze
+from javmem.application.governance.review import freeze
+from javmem.domain.extraction.merge import (
+    GroupFact,
+    Statement,
+    Succession,
+    relation_timeline,
+    said_after,
+    said_key,
+    succession,
+)
+from javmem.domain.governance.correct import correction_sentence
+from javmem.domain.intake.sentences import sentence_order
 
 DAY = "2031-02-01"
 TILES = {"key": "e1", "mention": "青柚那批瓷砖", "name": "青柚那批瓷砖", "type": "订单或合同"}

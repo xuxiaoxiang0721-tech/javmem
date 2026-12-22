@@ -31,13 +31,13 @@ from helpers import World
 from inv_scope import FULL
 from test_write import day_packet, deliver, l3_fact, write
 
-from javmem.config import Settings
-from javmem.decisions import export_decisions, import_decisions
-from javmem.pipeline import write as write_module
-from javmem.pipeline.merge import _sha, group_key, key_text, merge_key, scope_key
-from javmem.pipeline.normalize import Scope
-from javmem.pipeline.window import Window
-from javmem.review import freeze
+from javmem.application.extraction import write as write_module
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.review import freeze
+from javmem.domain.extraction.merge import _sha, group_key, key_text, merge_key, scope_key
+from javmem.domain.extraction.normalize import Scope
+from javmem.domain.extraction.window import Window
+from javmem.shared.runtime.config import Settings
 
 LINE, LATER = "老周在示例物流上班。", "老周改去示例快递上班了。"
 TEXTS = {LINE: "周建华在示例物流上班", LATER: "周建华改去示例快递上班了"}

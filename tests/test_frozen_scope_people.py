@@ -11,8 +11,8 @@ from scope_world import MAIL, NARROW, PAY, chat, claims_of, extract, facts, new_
 from test_frozen_scope import FIRST, KEPT, NEW, OLD, REFUSED, SECOND, current, status_of
 from test_write import l3_fact, write
 
-from javmem.ledger import open_ledger
-from javmem.review import decide, open_items
+from javmem.application.governance.review import decide, open_items
+from javmem.infrastructure.storage.ledger import open_ledger
 
 CHEN = {"key": "e2", "mention": "小陈", "name": "陈望舒", "type": "人"}
 CHEN_OLD, CHEN_NEW = "小陈也在示例物流上班。", "小陈也去示例快递上班了。"

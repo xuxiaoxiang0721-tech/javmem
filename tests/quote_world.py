@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from helpers import World, build_mail_packet, file_name, mail_header_block
 
-from javmem.ledger import transaction
-from javmem.pipeline.write import record_quote_holders, record_quote_roles
+from javmem.application.extraction.write import record_quote_holders, record_quote_roles
+from javmem.infrastructure.storage.ledger import transaction
 
 LENA = "On Tue, Nov 3, 2026 at 9:12 AM Lena Ortiz <lena.ortiz@example.net> wrote:"
 CRATES = "The crates for order 7 leave the yard on Friday."

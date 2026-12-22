@@ -1,6 +1,6 @@
 """点名共享第 3 步（H3.4）：javmem share --undo 收回共享。
 
-收回就是撤回那个小包（javmem.withdraw 现成的那一套）：通用区里的那条、带出去的名字、向量、问答日志里查回过它的行、
+收回就是撤回那个小包（javmem.application.governance.withdraw 现成的那一套）：通用区里的那条、带出去的名字、向量、问答日志里查回过它的行、
 主图都清掉；原条一个字不动；撤回清单里记着它；收回以后还能再共享。普通的解除撤回不许把小包放回来。断在两步中间的，
 --resume 接着撤。名字、句子都是编的。
 """
@@ -16,11 +16,11 @@ from helpers import World
 from share_world import DESK_TEXT, SHARE_PACKET_ID, build, fact_of
 from test_share_fact import ask, draft, ids, share, snapshot
 
-from javmem import share as sharing
-from javmem.cli import main
-from javmem.query.tools import call_tool, entity_card, memory_search
-from javmem.raw import raw_search
-from javmem.withdraw import WithdrawError, export_records, unwithdraw
+from javmem.application.governance import share as sharing
+from javmem.application.governance.withdraw import WithdrawError, export_records, unwithdraw
+from javmem.application.query.raw_search import raw_search
+from javmem.application.query.tools import call_tool, entity_card, memory_search
+from javmem.interfaces.commands.cli import main
 
 
 @pytest.fixture
@@ -137,7 +137,7 @@ def test_undo_before_the_packet_was_taken_in(world: World, monkeypatch: pytest.M
 
 def test_someone_withdrew_the_share_packet_directly(world: World) -> None:
     """有人直接 javmem withdraw --packet 了小包（或者恢复备份时照撤回清单又撤了一遍）：共享清单跟着记成收回了。"""
-    from javmem.withdraw import withdraw
+    from javmem.application.governance.withdraw import withdraw
 
     share(world, fact_of(world, "工作单位", "business"))
     withdraw(world.settings, "prod", packets=[SHARE_PACKET_ID])

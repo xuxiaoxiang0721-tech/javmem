@@ -14,7 +14,7 @@ from helpers import SHANGHAI, World
 from test_asked_first_facts import run as write_days
 from test_his_ruling_holds import MAIL, asking, literal, rebuilt, said
 
-from javmem.review import decide
+from javmem.application.governance.review import decide
 
 IN = "X1 票据在海港银行。"
 # 哪一种：(原来说的, 说得不干脆的, 答哪个字母, 答了以后现在算数的)

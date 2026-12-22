@@ -8,8 +8,7 @@ from pathlib import Path
 import pytest
 from fake_embedding_server import FakeEmbeddingServer
 
-from javmem.config import ConfigError
-from javmem.embedding import (
+from javmem.infrastructure.models.embedding import (
     AUTH,
     BAD_REPLY,
     CONFIG,
@@ -27,7 +26,8 @@ from javmem.embedding import (
     pack_vector,
     unpack_vector,
 )
-from javmem.pipeline.vectors import VectorCache
+from javmem.infrastructure.storage.vectors import VectorCache
+from javmem.shared.runtime.config import ConfigError
 
 KEY = "test-key-not-real"
 
@@ -122,7 +122,7 @@ def test_a_local_http_service_gets_no_https_setup_and_https_keeps_it(monkeypatch
     两种都不走代理、不跟重定向（跟着走会把钥匙带到别的地址：test_write_review 那条照样钉着）。"""
     import urllib.request
 
-    from javmem.embedding import EmbeddingSettings, _NoRedirect
+    from javmem.infrastructure.models.embedding import EmbeddingSettings, _NoRedirect
 
     def kinds(client: OpenAIEmbeddings) -> set[type]:
         return {type(handler) for handler in client._opener.handlers}

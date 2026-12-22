@@ -30,7 +30,7 @@ import share_world
 from inv_locks import Event, recording
 from test_write import day_packet
 
-from javmem.cli import main
+from javmem.interfaces.commands.cli import main
 
 ORDER = ("计划任务", "暂存", "一轮", "支线", "收件", "写账", "主图", "结果库", "软变化", "问答日志", "问答日志清单", "向量服务")
 EXCEPTIONS = {("抽取", "结果库", "写账")}  # 命令、拿着的、试一下的（拿不到就算了）

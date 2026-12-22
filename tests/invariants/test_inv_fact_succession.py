@@ -23,7 +23,7 @@ from collections.abc import Sequence
 
 from inv_scope import FULL
 
-from javmem.pipeline.merge import GroupFact, Statement, said_key, succession  # 判新旧那一个纯函数
+from javmem.domain.extraction.merge import GroupFact, Statement, said_key, succession  # 判新旧那一个纯函数
 
 KINDS = ("owner", "external", "other")
 

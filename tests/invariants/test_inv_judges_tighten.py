@@ -21,9 +21,9 @@ from helpers import World
 from inv_scope import pick
 from test_write import day_packet, deliver
 
-from javmem import llm
-from javmem.cli import main
-from javmem.pipeline.recheck import PARTIAL, SUPPORTED, UNSUPPORTED
+from javmem.application.extraction.recheck import PARTIAL, SUPPORTED, UNSUPPORTED
+from javmem.infrastructure.models import llm
+from javmem.interfaces.commands.cli import main
 
 LINES = [f"我：第 {n} 批货 {n + 3} 号发出。" for n in range(1, 7)]
 

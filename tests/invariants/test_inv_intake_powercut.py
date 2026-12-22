@@ -215,7 +215,7 @@ def without_error_notes(found: dict[str, object]) -> dict[str, object]:
 def archive_problems(world: World) -> list[str]:
     """不看比不比得上，单看这一份对不对：账上有归档路径的每一包，归档里那个文件在、只读、指纹和账上登记的一样；
     现行的每个包号正好一行。"""
-    from javmem.packet import content_hash
+    from javmem.domain.intake.packet import content_hash
 
     found = []
     current: dict[str, int] = {}

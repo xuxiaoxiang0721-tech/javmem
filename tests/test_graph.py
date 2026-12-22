@@ -11,18 +11,13 @@ from pathlib import Path
 
 import pytest
 from helpers import World
+from memory_graph import MemoryGraph
 from test_relcheck import relation
 from test_write import day_packet, deliver, l3_fact, write
 
-from javmem.cli import main
-from javmem.config import ConfigError
-from javmem.embedding import FakeEmbeddings
-from javmem.graph import dirty, neo
-from javmem.graph.config import GraphSettings
-from javmem.graph.gate import AdmitAll, GateItem, GateResult, Verdict
-from memory_graph import MemoryGraph
-from javmem.graph.project import PROJECTION_VERSION, Projector, scope_info, time_bounds
-from javmem.graph.sync import (
+from javmem.application.governance.withdraw import withdraw
+from javmem.application.graph.project import PROJECTION_VERSION, Projector, scope_info, time_bounds
+from javmem.application.graph.sync import (
     GraphBusy,
     GraphNotSetUp,
     RelationVectors,
@@ -35,10 +30,15 @@ from javmem.graph.sync import (
     read_state,
     sync,
 )
-from javmem.ledger import open_ledger, transaction
-from javmem.pipeline.vectors import VectorCache
-from javmem.pipeline.window import Window
-from javmem.withdraw import withdraw
+from javmem.domain.extraction.window import Window
+from javmem.infrastructure.graph import dirty, neo
+from javmem.infrastructure.graph.config import GraphSettings
+from javmem.infrastructure.graph.gate import AdmitAll, GateItem, GateResult, Verdict
+from javmem.infrastructure.models.embedding import FakeEmbeddings
+from javmem.infrastructure.storage.ledger import open_ledger, transaction
+from javmem.infrastructure.storage.vectors import VectorCache
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import ConfigError
 
 TZ = timezone(timedelta(hours=8))
 ZHOU = {"key": "z", "mention": "老周", "name": "周建国", "type": "人"}
@@ -201,7 +201,7 @@ def test_no_triggers_until_the_ledger_is_connected(world: World) -> None:
     try:
         state = read_state(conn)
         assert state.enabled and state.triggers == dirty.TRIGGERS_VERSION and dirty.installed(conn) == 35
-        from javmem.graph.sync import forget
+        from javmem.application.graph.sync import forget
 
         forget(conn)
         assert dirty.installed(conn) == 0 and read_state(conn).enabled is False
@@ -492,7 +492,7 @@ def test_marker_must_match(world: World) -> None:
 
 def test_counts_go_down_without_dropping_too_early(world: World) -> None:
     """数数的两张表：3 条减 2 条还剩 1 条（范围、实体还在图里），再减 1 条才删。"""
-    from javmem.graph.sync import SyncReport, _Run
+    from javmem.application.graph.sync import SyncReport, _Run
 
     connect_graph(world)
     conn = ledger(world)
@@ -680,7 +680,7 @@ def test_write_syncs_and_a_down_graph_only_leaves_owed(spot_world: World, monkey
 
 def test_the_hook_never_raises(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """账本已经写好了：写完账接着同步这一步出什么错（连同又打开账本读状态）都不往外抛，只记在汇总里。"""
-    from javmem.graph import hook
+    from javmem.application.graph import hook
 
     def broken(_library: object) -> sqlite3.Connection:
         raise sqlite3.OperationalError("database is locked")
@@ -695,7 +695,7 @@ def test_the_hook_never_raises(world: World, monkeypatch: pytest.MonkeyPatch) ->
 
 def test_init_on_memory_graph_and_takes_its_marker_back_on_failure(world: World, monkeypatch: pytest.MonkeyPatch,
                                                                     capsys: pytest.CaptureFixture[str]) -> None:
-    from javmem.graph import cli as graph_cli
+    from javmem.interfaces.graph import graph_cli as graph_cli
 
     graph = MemoryGraph()
     monkeypatch.setenv("JAVMEM_GRAPH_NEO4J_PASSWORD", "x" * 16)

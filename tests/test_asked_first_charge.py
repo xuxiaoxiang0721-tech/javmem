@@ -16,7 +16,7 @@ from test_relations_newold import ORDER
 from test_relcheck import relation
 from test_write import day_packet, deliver, write
 
-from javmem.review import freeze
+from javmem.application.governance.review import freeze
 
 SIGNED = "desk-bot：[外部:邮件] 签名里写着，"
 WHAT = str(ORDER["name"])

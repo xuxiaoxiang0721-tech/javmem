@@ -1,4 +1,4 @@
-"""软变化判定正式库也用的那一半（javmem.soft.verdicts，D314 ③）：提示词的版本和指纹、发出去的写法、键、认日子、soft.db 只给一个人用。
+"""软变化判定正式库也用的那一半（javmem.application.extraction.soft.verdicts，D314 ③）：提示词的版本和指纹、发出去的写法、键、认日子、soft.db 只给一个人用。
 从 tests/extra/test_soft_judge.py 原样挪回主包这边（减肥块 3）；编的题 pause_case 那边也借。样例都是编的。"""
 
 from __future__ import annotations
@@ -7,10 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from javmem.redaction import default_patterns
-from javmem.soft import rules
-from javmem.soft.cases import Case, Line, OldItem
-from javmem.soft.verdicts import (
+from javmem.application.extraction.soft.verdicts import (
     PROMPT_SHA256,
     PROMPT_VERSION,
     SCHEMA,
@@ -21,6 +18,9 @@ from javmem.soft.verdicts import (
     prompt_fingerprint,
     render_case,
 )
+from javmem.domain.extraction.soft import rules
+from javmem.domain.extraction.soft.cases import Case, Line, OldItem
+from javmem.domain.governance.redaction import default_patterns
 
 
 def pause_case(case_id: str = "Q01", *, text: str = "东湖那批先停一下，等客户回复再说。", private: bool = False) -> Case:
@@ -84,7 +84,7 @@ def test_keys_depend_on_the_text_model_and_repeat() -> None:
 
 
 def test_only_one_judge_per_store(tmp_path: Path) -> None:
-    from javmem.soft.verdicts import StoreBusy
+    from javmem.application.extraction.soft.verdicts import StoreBusy
 
     with SoftStore(tmp_path, exclusive=True):
         with pytest.raises(StoreBusy):

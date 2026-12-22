@@ -17,13 +17,10 @@ from pathlib import Path
 import pytest
 from helpers import SHANGHAI, World
 
-from javmem import cli
-from javmem.config import ConfigError, Settings
-from javmem.schedule import cli as schedule_cli
-from javmem.schedule import quiet, runlog
-from javmem.schedule.plan import EXAMPLE, parse_plan
-from javmem.schedule.status import gather
-from javmem.schedule.windows import (
+from javmem.application.operations.schedule import runlog
+from javmem.application.operations.schedule.plan import EXAMPLE, parse_plan
+from javmem.application.operations.schedule.status import gather
+from javmem.application.operations.schedule.windows import (
     HAS_NOT_RUN,
     SOURCE,
     TASK_NS,
@@ -36,11 +33,15 @@ from javmem.schedule.windows import (
     real_powershell,
     task_xml,
 )
-from javmem.yamlio import load_yaml
+from javmem.interfaces.commands import cli
+from javmem.interfaces.operations import quiet
+from javmem.interfaces.operations import schedule_cli as schedule_cli
+from javmem.shared.runtime.config import ConfigError, Settings
+from javmem.shared.runtime.yamlio import load_yaml
 
 NS = {"t": TASK_NS}
 USER = "TESTPC\\someone"
-# compose 是编的：照正式图那一份的样子写（javmem.graph.up.read_prod_compose 认的：一个服务、这个容器名、照这个变量挂图目录），
+# compose 是编的：照正式图那一份的样子写（javmem.application.operations.graph_up.read_prod_compose 认的：一个服务、这个容器名、照这个变量挂图目录），
 # 读单子时 graph-up 那一条要核它（m29 审阅中等 1）
 PROD_COMPOSE = """\
 services:
@@ -142,7 +143,7 @@ def fixed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     pythonw.parent.mkdir(parents=True)
     pythonw.write_text("", encoding="utf-8")
     monkeypatch.setattr(schedule_cli, "find_pythonw", lambda: pythonw)
-    monkeypatch.setattr("javmem.schedule.windows.current_user", lambda: USER)
+    monkeypatch.setattr("javmem.application.operations.schedule.windows.current_user", lambda: USER)
     return pythonw
 
 
@@ -208,7 +209,7 @@ def test_plan_mistakes_install_nothing(files: dict[str, Path], tasks: str, extra
 
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
 def test_plan_file_with_or_without_bom(files: dict[str, Path], tmp_path: Path, encoding: str) -> None:
-    from javmem.schedule.plan import load_plan
+    from javmem.application.operations.schedule.plan import load_plan
 
     path = tmp_path / "schedule.yaml"
     path.write_bytes(plan_text(files).encode(encoding))
@@ -235,7 +236,7 @@ def test_launcher_must_exist(files: dict[str, Path], tmp_path: Path) -> None:
 
 
 def test_next_start_never_in_the_past() -> None:
-    from javmem.schedule.plan import DAILY, WEEKLY, Trigger
+    from javmem.application.operations.schedule.plan import DAILY, WEEKLY, Trigger
 
     now = datetime(2031, 3, 4, 22, 0)
     morning = next_start(Trigger(DAILY, at="06:30"), now)
@@ -297,8 +298,8 @@ def test_action_runs_launcher_without_window(files: dict[str, Path], tmp_path: P
     pythonw = tmp_path / "py dir" / "pythonw.exe"
     execute, arguments = action_for(files["run.ps1"], args, log=tmp_path / "logs" / "launcher.log", pythonw=pythonw)
     assert execute == str(pythonw)
-    assert arguments.startswith("-X utf8 -m javmem.schedule.quiet --log ")
-    from javmem.schedule.proc import powershell_exe
+    assert arguments.startswith("-X utf8 -m javmem.interfaces.operations.quiet --log ")
+    from javmem.infrastructure.operations.proc import powershell_exe
 
     shell = powershell_exe()  # 系统目录底下那个，写全路径（m29 审阅低 5）
     assert f"-- {shell} -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {files['run.ps1']}" in arguments \
@@ -333,7 +334,7 @@ def test_install_yes_registers_and_records(world: World, tmp_path: Path, files: 
     assert record["folder"] == "\\javmem\\" and record["user"] == USER
     assert [one["name"] for one in record["tasks"]] == fake.created
     round_ = record["tasks"][0]
-    assert round_["execute"] == str(fixed) and "javmem.schedule.quiet" in round_["arguments"]
+    assert round_["execute"] == str(fixed) and "javmem.interfaces.operations.quiet" in round_["arguments"]
     assert str(world.data / "logs" / "schedule" / "round" / "launcher.log") in round_["arguments"]
     # 再装一遍、单子里没有了 backup：照新的换掉，backup 拿掉，向量服务那一条照旧不碰
     smaller = plan_text(files).replace(f"  backup: {{at: '02:30', to: '{files['staging']}', push: '{files['push.py']}'}}\n", "")
@@ -648,7 +649,7 @@ def test_quiet_passes_exit_code_and_logs(tmp_path: Path) -> None:
 
 def test_quiet_runs_from_pythonw_style_command(tmp_path: Path) -> None:
     log = tmp_path / "launcher.log"
-    done = subprocess.run([sys.executable, "-X", "utf8", "-m", "javmem.schedule.quiet", "--log", str(log), "--",
+    done = subprocess.run([sys.executable, "-X", "utf8", "-m", "javmem.interfaces.operations.quiet", "--log", str(log), "--",
                            sys.executable, "-c", "raise SystemExit(4)"], check=False)
     assert done.returncode == 4 and "完：退出码 4" in log.read_text(encoding="utf-8")
 
@@ -771,10 +772,11 @@ def test_schedule_run_really_runs_a_command_from_the_command_line(tmp_path: Path
 def test_no_command_s_own_arguments_hide_which_command_it_is() -> None:
     """命令行上每条命令（连它底下的子命令）自己的参数，都不许跟外层认命令用的那两个同名：同名的会把外层的盖掉。"""
     (commands,) = [action for action in cli.build_parser()._actions if isinstance(action, argparse._SubParsersAction)]
-    assert set(cli._FORWARDED) <= set(commands.choices)
+    operations = {"versions", "cycle", "release", "rebuild", "sources", "schedule", "backup", "restore-check"}
+    assert operations <= set(commands.choices)
     for name, parser in commands.choices.items():
         for one in every_parser(parser):
             clash = {action.dest for action in one._actions} & {"func", "forwarded"}
             assert not clash, (name, clash)
-    for name in cli._FORWARDED:
-        assert commands.choices[name].get_default("forwarded") == name
+    for name in operations:
+        assert callable(commands.choices[name].get_default("func"))

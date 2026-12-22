@@ -13,12 +13,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from helpers import build_packet
 from hypothesis import event, given
 from hypothesis import strategies as st
 from props_world import OWNER, Line, Packet, desk, talk, tier
 
-import javmem.llm
-from helpers import build_packet
+import javmem.infrastructure.models.llm
 
 BAD_DAY = "2031-03-09"
 
@@ -76,7 +76,7 @@ def test_a_window_the_model_always_answers_badly_fails_alone(template: Path, cho
     with desk(template) as here:
         here.deliver([*chosen, poisoned])
         with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(javmem.llm, "fake_extract", answer)
+            patch.setattr(javmem.infrastructure.models.llm, "fake_extract", answer)
             here.run("extract", "--library", "prod", "--fake")
             here.run("extract", "--library", "prod", "--fake")
         here.run("write", "--library", "prod", "--fake", "--fake-embeddings")

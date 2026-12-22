@@ -44,18 +44,18 @@ from test_merging import proposal_of
 from test_precheck import judged
 from test_write import l3_fact, write
 
-from javmem.cli import main
-from javmem.decisions import export_decisions, import_decisions
-from javmem.graph.sync import expected_lines
-from javmem.ledger import open_ledger, transaction
-from javmem.merging import MergeReport, _repoint_claimless
-from javmem.pipeline.merge import fact_id_of, group_key, merge_key
-from javmem.pipeline.normalize import Scope
-from javmem.pipeline.write import LedgerWriter
-from javmem.review import decide, freeze, open_items
-from javmem.share import ShareError, _origin
-from javmem.withdraw import export_records, purge, withdraw
-from javmem.zh import segment
+from javmem.application.extraction.write import LedgerWriter
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.merging import MergeReport, _repoint_claimless
+from javmem.application.governance.review import decide, freeze, open_items
+from javmem.application.governance.share import ShareError, _origin
+from javmem.application.governance.withdraw import export_records, purge, withdraw
+from javmem.application.graph.sync import expected_lines
+from javmem.domain.extraction.merge import fact_id_of, group_key, merge_key
+from javmem.domain.extraction.normalize import Scope
+from javmem.domain.language import segment
+from javmem.infrastructure.storage.ledger import open_ledger, transaction
+from javmem.interfaces.commands.cli import main
 
 FIRST, SECOND, THIRD = "2031-03-07", "2031-03-08", "2031-03-09"
 OLD, NEW, OTHER = "老周在示例物流上班。", "老周改去示例快递上班了。", "老周又去了示例航运。"

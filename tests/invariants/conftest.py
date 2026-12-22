@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from javmem.zh import segment
+from javmem.domain.language import segment
 
 
 @pytest.fixture(scope="module", autouse=True)

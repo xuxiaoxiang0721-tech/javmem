@@ -20,8 +20,8 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from javmem.zh import segment
-from javmem.zh.segment import query_words
+from javmem.domain.language import segment
+from javmem.domain.language.segment import query_words
 
 POOL = "乔一川柏庭舟岑小舟韩东林沅总明哥越南订单报价单定金到账合同付款仓库租金客户入职货到港工资财务新同事下周上个月那批几号多少什么时候发了没有的吗跟签"
 QUESTION_POOL = POOL + "，？ 2031年3月7号ABC5万"

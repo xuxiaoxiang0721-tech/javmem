@@ -1,4 +1,4 @@
-"""提速的网（H3.23 第四段，报告“提速-做法”第一处小改）：主图向量那一路的两条查询（javmem.graph.search 的 _FACT_VECTOR、
+"""提速的网（H3.23 第四段，报告“提速-做法”第一处小改）：主图向量那一路的两条查询（javmem.application.graph.search 的 _FACT_VECTOR、
 _RELATION_VECTOR）改写以前，先把现在的写法原样抄一份当标准（REFERENCE_*）。往后不管怎么改写，在真图上跟它比：
 
 - 每一回取到几条（fetched）一样；
@@ -21,9 +21,9 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from test_graph_neo4j import PASSWORD, URI, _target, neo_ready  # noqa: F401 - 夹具
 
-from javmem.embedding import EMBEDDING_DIM
-from javmem.graph import neo
-from javmem.graph import search as gs
+from javmem.application.graph import search as gs
+from javmem.infrastructure.graph import neo
+from javmem.infrastructure.models.embedding import EMBEDDING_DIM
 
 pytestmark = pytest.mark.skipif(not (URI and PASSWORD), reason="没给测试用的 Neo4j（JAVMEM_TEST_NEO4J_URI、_PASSWORD）")
 

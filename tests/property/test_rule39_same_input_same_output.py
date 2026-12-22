@@ -19,8 +19,8 @@ from hypothesis import given
 from props_world import Desk, Packet, desk, talk, tier
 
 HERE = Path(__file__).resolve().parent
-LAUNCH = ("import sys; sys.path[:0] = [{here!r}, {tests!r}]; import javmem.llm, props_world; "
-          "javmem.llm.fake_extract = props_world.extract; from javmem.cli import main; raise SystemExit(main(sys.argv[1:]))")
+LAUNCH = ("import sys; sys.path[:0] = [{here!r}, {tests!r}]; import javmem.infrastructure.models.llm, props_world; "
+          "javmem.infrastructure.models.llm.fake_extract = props_world.extract; from javmem.interfaces.commands.cli import main; raise SystemExit(main(sys.argv[1:]))")
 
 
 def in_child(here: Desk, seed: str, *args: str) -> None:

@@ -18,9 +18,9 @@ from pathlib import Path
 import pytest
 from hypothesis import event, given
 from hypothesis import strategies as st
-from props_world import extract, desk, talk, tier
+from props_world import desk, extract, talk, tier
 
-import javmem.llm
+import javmem.infrastructure.models.llm
 
 ODD = {
     "state": ["生效", "已结束", "暂停", "未知", "", "ended", "结束了吧"],
@@ -81,7 +81,7 @@ def test_odd_answers_never_crash_the_write_and_every_column_stays_legal(template
     with desk(template) as here:
         here.deliver(chosen)
         with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(javmem.llm, "fake_extract", wild(seed))
+            patch.setattr(javmem.infrastructure.models.llm, "fake_extract", wild(seed))
             extracted = here.run("extract", "--library", "prod", "--fake")
         written = here.run("write", "--library", "prod", "--fake", "--fake-embeddings")
         assert extracted in (0, 1) and written in (0, 1), f"怪的回复让抽取、写账崩了（{extracted}、{written}）\n{here.transcript()}"

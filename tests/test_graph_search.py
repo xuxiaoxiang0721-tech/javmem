@@ -1,4 +1,4 @@
-"""主图检索（J5.4，javmem.graph.search）。名字、句子都是编的（tests/query_world.py 照查询接口文档编的那个小世界）。
+"""主图检索（J5.4，javmem.application.graph.search）。名字、句子都是编的（tests/query_world.py 照查询接口文档编的那个小世界）。
 
 不要 Neo4j 的（CI 两路都跑）在前面：范围编号、Lucene 查询、合起来排、枢纽、向量那一路多取再滤、问话的向量、看不到的叫法
 换掉以后数词、开关。
@@ -28,19 +28,19 @@ from test_relcheck import relation
 from test_write import day_packet, deliver, l3_fact
 from test_write import write as write_ledger
 
-from javmem.config import ConfigError
-from javmem.embedding import EmbeddingReply, FakeEmbeddings, pack_vector
-from javmem.graph import neo
-from javmem.graph import search as gs
-from javmem.graph.config import GraphSettings, GraphTarget, search_switch
-from javmem.graph.project import PROJECTION_VERSION, scope_info
-from javmem.graph.sync import enable, projection_key, read_state
-from javmem.pipeline.window import Window
-from javmem.query import graphhook
-from javmem.query import tools as tools_module
-from javmem.query.graphhook import GraphRequest, Hit
-from javmem.query.tools import memory_search
-from javmem.withdraw import withdraw
+from javmem.application.governance.withdraw import withdraw
+from javmem.application.graph import search as gs
+from javmem.application.graph.project import PROJECTION_VERSION, scope_info
+from javmem.application.graph.sync import enable, projection_key, read_state
+from javmem.application.query import graphhook
+from javmem.application.query import search as tools_module
+from javmem.application.query.graphhook import GraphRequest, Hit
+from javmem.application.query.tools import memory_search
+from javmem.domain.extraction.window import Window
+from javmem.infrastructure.graph import neo
+from javmem.infrastructure.graph.config import GraphSettings, GraphTarget, search_switch
+from javmem.infrastructure.models.embedding import EmbeddingReply, FakeEmbeddings, pack_vector
+from javmem.shared.runtime.config import ConfigError
 
 
 @pytest.fixture(scope="module")
@@ -978,14 +978,14 @@ def add_hidden(world: World) -> None:
 
 def live_hidden(world: World, caller: str):  # type: ignore[no-untyped-def]
     """服务那个 hidden_in（tools._hidden_in），每次另开一个读事务问：记下来的 GraphRequest 事后再查也能用。"""
-    from javmem.query import tools
+    from javmem.application.query import search as tools
 
     def check(items):  # type: ignore[no-untyped-def]
         def answer(view, request, out):  # type: ignore[no-untyped-def]
             return {"found": tools._hidden_in(view, items)}
 
         settings = replace(world.settings, caller=caller)
-        return tools.run_tool("memory_search", {"query": "随便"}, settings, tools._parse_search, answer)["found"]
+        return tools.run_tool("memory_search", {"query": "随便"}, settings, tools.parse_search, answer)["found"]
 
     return check
 
@@ -1675,7 +1675,7 @@ def test_the_relation_index_for_who_it_is_on_behalf_of_is_there(graphed: Graphed
 
 def ledger_choice(world: World, caller: str, arguments: dict) -> tuple[set[tuple[str, str]], GraphRequest]:
     """账本视图（J5.5）对每一条事实、关系说行不行（看得到、现行、时间段），和它交给检索器的 GraphRequest。"""
-    from javmem.query import tools
+    from javmem.application.query import search as tools
 
     def answer(view, request, out):  # type: ignore[no-untyped-def]
         items = [Hit("fact", row[0], 0.0) for row in view.conn.execute("SELECT fact_id FROM facts")]
@@ -1690,7 +1690,7 @@ def ledger_choice(world: World, caller: str, arguments: dict) -> tuple[set[tuple
         return {"chosen": chosen, "request": graph_request}
 
     out = tools.run_tool("memory_search", {"query": "随便", **arguments}, replace(world.settings, caller=caller),
-                         tools._parse_search, answer)
+                         tools.parse_search, answer)
     return out["chosen"], out["request"]
 
 
@@ -1747,7 +1747,7 @@ def test_the_graph_filters_choose_what_the_ledger_view_chooses(graphed: Graphed)
 
 
 def ports_visible() -> bool:
-    """看口、认账户、认是哪个 python 起的（ask.py、javmem.query.peers 里那几样）只有 Windows 上真查得到，别的系统上都回“查不了”。"""
+    """看口、认账户、认是哪个 python 起的（ask.py、javmem.application.query.peers 里那几样）只有 Windows 上真查得到，别的系统上都回“查不了”。"""
     return sys.platform == "win32"
 
 
@@ -1768,9 +1768,9 @@ def test_through_the_resident_program_with_the_handshake_answers_match_the_tool_
 
     from helpers import REPO_ROOT
 
-    from javmem.query import peers
-    from javmem.query import service as qs
-    from javmem.zh import segment
+    from javmem.application.query import peers
+    from javmem.application.query import service as qs
+    from javmem.domain.language import segment
 
     monkeypatch.setattr(graphhook, "open_searcher", lambda settings, library: graphed.searcher)
     world = graphed.world
@@ -1789,7 +1789,7 @@ def test_through_the_resident_program_with_the_handshake_answers_match_the_tool_
              "serves_from": lambda pid, python: pid == here and os.path.normcase(python) == os.path.normcase(sys.executable)}
     if not ports_visible():
         for name, fake in looks.items():
-            monkeypatch.setattr(peers, name, fake)  # javmem-serve.py 照 javmem.query.peers 看口
+            monkeypatch.setattr(peers, name, fake)  # javmem-serve.py 照 javmem.application.query.peers 看口
     service = qs.QueryService(replace(world.settings, caller=None), qs.ServiceSettings(port, key, allow))
     chain = ["python.exe", "qoder.exe"]
     service.gate = qs.Gate(port, own_sid=sid, allowed=service.allow.current, sees_all=service._sees_all,

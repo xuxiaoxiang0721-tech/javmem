@@ -17,9 +17,9 @@ from helpers import ACCESS_YAML, SOURCES_YAML, World
 from test_share_fact import share
 from test_write import day_packet, deliver
 
-from javmem import share as sharing
-from javmem.cli import main
-from javmem.config import Settings
+from javmem.application.governance import share as sharing
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 P1 = "2026-11-01_2330_desk-bot"
 PACKETS = [

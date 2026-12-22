@@ -10,7 +10,7 @@ from test_relations_newold import LI, ORDER, ZHOU, responsible_extract
 from test_relcheck import relation
 from test_write import day_packet, deliver, write
 
-from javmem.cli import main
+from javmem.interfaces.commands.cli import main
 
 LI_WORKS = day_packet("2026-11-01", "我：小李在海港银行。")
 LI_LEADS = day_packet("2026-11-02", "我：小李负责越南那批。")
@@ -155,4 +155,3 @@ def test_a_correction_about_a_duty_ignores_an_unsure_employer(world: World) -> N
     deliver(world, day_packet("2026-11-05", "desk-bot：小李负责越南那批。", "我：不对，不是小李，是老周在跟。"))
     write(world, extract).close()
     assert leads(world) == {"周建宇"}
-

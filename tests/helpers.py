@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from javmem.config import Settings
-from javmem.intake import IntakeReport, run_intake
-from javmem.ledger import open_ledger
+from javmem.application.intake.intake import IntakeReport, run_intake
+from javmem.infrastructure.storage.ledger import open_ledger
+from javmem.shared.runtime.config import Settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # 正式库那一层的小程序（ops/prod-bin 的 ask.py、javmem-serve.py……）和它们的测试只在私有库；公开快照不带 ops/，要读它的测试跳过

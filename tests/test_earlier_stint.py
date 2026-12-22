@@ -16,7 +16,7 @@ from test_relations_write import view
 from test_relcheck import BANK, NOTE, relation
 from test_write import day_packet, deliver, write
 
-from javmem.pipeline.merge import TimelineSegment, relation_timeline, summarize_segment
+from javmem.domain.extraction.merge import TimelineSegment, relation_timeline, summarize_segment
 
 FIRST = "我：X1 票据 9 月 1 日到 9 月 15 日放在海港银行。"
 SECOND = "我：X1 票据 11 月 1 日到 11 月 20 日放在海港银行。"

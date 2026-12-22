@@ -1,5 +1,5 @@
 """藏名字的边界（H3.23 A4）：名字接在一串英文、数字里的，这一整串要么换成占位，要么一个字不动，不留半截让人倒推；短的英文名碰巧是
-别的英文单词的一段，那个单词不动。三处用的是同一份（javmem.names）：查询返回的字、合并卡片发给模型以前换掉主人的名字，藏宁可多藏；
+别的英文单词的一段，那个单词不动。三处用的是同一份（javmem.domain.language.names）：查询返回的字、合并卡片发给模型以前换掉主人的名字，藏宁可多藏；
 点名共享带出去的名字反过来，只认单独写着的，多问一句也不多带一个叫法。
 
 前一半是点名的例子，后一半随机造名字、前后随便接什么，反复验（hypothesis）。名字、句子都是编的。
@@ -22,13 +22,13 @@ from test_query_view import one, view_of
 from test_share_fact import ask, draft, share
 from test_write import day_packet, deliver, l3_fact, write
 
-from javmem.names import name_spans
-from javmem.pipeline.merge import name_key
-from javmem.pipeline.verify import fold, fold_map
-from javmem.query import tools
-from javmem.query.tools import entity_card, memory_search
-from javmem.query.view import NO_NAME, mask_names
-from javmem.withdraw import withdraw
+from javmem.application.extraction.verify import fold, fold_map
+from javmem.application.governance.withdraw import withdraw
+from javmem.application.query import search as tools
+from javmem.application.query.tools import entity_card, memory_search
+from javmem.application.query.view import NO_NAME, mask_names
+from javmem.domain.extraction.merge import name_key
+from javmem.domain.language.names import name_spans
 
 SHOWN = "〔某〕"  # 换上去的字（他现在写的名字）：不和名字、前后接的字重样
 BLANK = NO_NAME  # 接在一串英文、数字里的：整串换成它，不换成他的名字

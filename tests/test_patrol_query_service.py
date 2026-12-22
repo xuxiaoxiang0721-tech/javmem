@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 import pytest
 from helpers import SHANGHAI, World
 
-import javmem.patrol as patrol
-from javmem.patrol import (
+import javmem.application.operations.patrol as patrol
+from javmem.application.operations.patrol import (
     QUERY_SERVICE_ERROR,
     QUERY_SERVICE_FALLBACK_FILE,
     QUERY_SERVICE_FILE,

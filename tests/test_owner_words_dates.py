@@ -20,8 +20,14 @@ from test_relations_write import view
 from test_relcheck import BANK, BROKER, NOTE, relation
 from test_write import day_packet, write
 
-from javmem.pipeline.merge import EARLIER, RelationClaimView, TimelineSegment, relation_timeline, summarize_segment
-from javmem.query.tools import relation_at
+from javmem.application.query.tools import relation_at
+from javmem.domain.extraction.merge import (
+    EARLIER,
+    RelationClaimView,
+    TimelineSegment,
+    relation_timeline,
+    summarize_segment,
+)
 
 MAIL = "desk-bot：[外部:邮件] 行里来信，"
 SONG = {"key": "e31", "mention": "松岚证券", "name": "松岚证券", "type": "公司或机构"}

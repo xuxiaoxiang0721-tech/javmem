@@ -17,10 +17,10 @@ from test_owner_words_relations import gathered, open_pairs, open_review, rows
 from test_owner_words_relations import told as one
 from test_write import day_packet
 
-from javmem.pipeline.merge import relation_timeline
-from javmem.query.pending import OWNER_WORDS_ASK
-from javmem.query.tools import entity_card
-from javmem.review import decide, freeze
+from javmem.application.governance.review import decide, freeze
+from javmem.application.query.pending import OWNER_WORDS_ASK
+from javmem.application.query.tools import entity_card
+from javmem.domain.extraction.merge import relation_timeline
 
 IN, OUT = "X1 票据在海港银行。", "X1 票据从海港银行转走了。"
 BOT_MAIL = "desk-bot：[外部:邮件] 行里来信，"

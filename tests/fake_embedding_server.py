@@ -1,6 +1,6 @@
 """起在 127.0.0.1 随机端口上的假向量服务（OpenAI 兼容的 /embeddings、/models），测 HTTP 这一层用，测完就关。
 
-只有测试用：减肥块 6 从 javmem.embedding 原样搬过来，正式库那份不带它。
+只有测试用：减肥块 6 从 javmem.infrastructure.models.embedding 原样搬过来，正式库那份不带它。
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import json
 import threading
 from collections.abc import Iterable, Mapping
 
-from javmem.embedding import DEFAULT_MODEL, EMBEDDING_DIM, _estimate_tokens, fake_vector
+from javmem.infrastructure.models.embedding import DEFAULT_MODEL, EMBEDDING_DIM, _estimate_tokens, fake_vector
 
 
 class FakeEmbeddingServer:

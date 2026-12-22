@@ -28,13 +28,13 @@ from test_relcheck import BANK, BROKER, NOTE, relation
 from test_withdraw_review import rebuilt_world
 from test_write import checked_items, day_packet, deliver, write
 
-from javmem.cli import main
-from javmem.decisions import export_decisions, import_decisions
-from javmem.pipeline.merge import TimelineSegment, relation_timeline
-from javmem.pipeline.write import LedgerWriter
-from javmem.query.pending import ASK, OWNER_WORDS_ASK
-from javmem.query.tools import entity_card
-from javmem.review import EXPIRE_DAYS, decide, freeze, remind
+from javmem.application.extraction.write import LedgerWriter
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.review import EXPIRE_DAYS, decide, freeze, remind
+from javmem.application.query.pending import ASK, OWNER_WORDS_ASK
+from javmem.application.query.tools import entity_card
+from javmem.domain.extraction.merge import TimelineSegment, relation_timeline
+from javmem.interfaces.commands.cli import main
 
 OWNER = day_packet("2026-11-01", "我：X1 票据在海港银行。")
 PASTED = day_packet("2026-11-05", "desk-bot：[外部:邮件] 行里来信，X1 票据转到东岸证券了。")

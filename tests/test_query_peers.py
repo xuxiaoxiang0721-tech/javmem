@@ -1,4 +1,4 @@
-"""常驻查询程序认来路（javmem.query.peers，H3.23 第四段）：程序名单、进程链的认法跟 ops/prod-bin/ask.py 一样（那边单独一个
+"""常驻查询程序认来路（javmem.application.query.peers，H3.23 第四段）：程序名单、进程链的认法跟 ops/prod-bin/ask.py 一样（那边单独一个
 文件，抄了一份，这里钉着两边一样）；本机一条连接对面是哪个进程。名字都是编的。
 """
 
@@ -12,7 +12,7 @@ import sys
 import pytest
 from helpers import NO_OPS, OPS, REPO_ROOT
 
-from javmem.query import peers
+from javmem.application.query import peers
 
 
 @pytest.fixture(scope="module")
@@ -103,7 +103,7 @@ def test_ask_py_reads_the_chain_like_the_service(ask: dict, chain: list[str]) ->
 @pytest.mark.skipif(sys.platform != "win32", reason="监听表、账户只在 Windows 上看得到")
 def test_listeners_and_accounts_read_the_same_from_ask_py_and_from_the_service(ask: dict) -> None:
     """审阅 12-14 第 1、2 条：客户端问以前看这个口上谁在听（0.0.0.0、IPv6 的不用）、在听的是不是同一个账户。ask.py 抄的那一份跟
-    javmem.query.peers 看到的一样。"""
+    javmem.application.query.peers 看到的一样。"""
     opened = []
     for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::"), (socket.AF_INET6, "::1")):
         one = socket.socket(family)

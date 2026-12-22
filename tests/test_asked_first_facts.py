@@ -17,15 +17,15 @@ from pathlib import Path
 import pytest
 from helpers import SHANGHAI, World
 from test_owner_words import TILES, decided, open_pairs
+from test_owner_words_decided import rebuilt
 from test_relations_soft import apply, judged
 from test_relcheck import BANK, BROKER, NOTE, relation
-from test_owner_words_decided import rebuilt
 from test_write import day_packet, deliver, l3_fact, write
 
-from javmem.cli import main
-from javmem.ledger import connect_readonly
-from javmem.review import EXPIRE_DAYS, decide, freeze, remind
-from javmem.soft.find import find_cases
+from javmem.application.extraction.soft.find import find_cases
+from javmem.application.governance.review import EXPIRE_DAYS, decide, freeze, remind
+from javmem.infrastructure.storage.ledger import connect_readonly
+from javmem.interfaces.commands.cli import main
 
 MAIL = "desk-bot：[外部:邮件] 货代来信，"
 

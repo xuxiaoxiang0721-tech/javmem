@@ -19,10 +19,10 @@ from test_admin_graph import plug
 from test_graph import StopsHalfWay, assert_matches_ledger, connect_graph, run_sync
 from test_write import day_packet, deliver
 
-from javmem.cli import build_parser, main
-from javmem.patrol import patrol_report
-from javmem.pipeline.write import WriteLock
-from javmem.release import RECORD_FORMAT, ledger_digest, watch_items
+from javmem.application.extraction.write import WriteLock
+from javmem.application.operations.patrol import patrol_report
+from javmem.application.operations.release import RECORD_FORMAT, ledger_digest, watch_items
+from javmem.interfaces.commands.cli import build_parser, main
 
 PACKETS = [
     day_packet("2026-11-01", "我：越南那批订单 11-15 出货。", "我：老周 9 点到仓库。"),
@@ -147,7 +147,7 @@ def test_a_swap_that_cannot_move_back_says_what_is_where(stocked: World, tmp_pat
     不是半截的，不用认 problems 里的话；数据目录 logs 底下那一笔照记。"""
     import time
 
-    import javmem.release as rel
+    import javmem.application.operations.release as rel
 
     snapshot, built = built_from(tmp_path)
     data, park, report = stocked.data.resolve(), (tmp_path / "parked").resolve(), tmp_path / "swap.json"
@@ -171,7 +171,7 @@ def test_a_swap_that_cannot_move_back_says_what_is_where(stocked: World, tmp_pat
 def test_the_way_back_points_at_where_the_new_ledger_was_put_aside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """复核 m57b 低4：新账本从数据目录挪回建好的那一摊没成（有进程正开着），接着挪旧账本回来、发现原处有东西，把它挪到 intruded 底下，这回
     挪动了：数据目录里已经是原来那本账。单子上原来还写着从数据目录挪过去，照着挪就把原来那本挪走了；现在写挪开以后的地方。"""
-    import javmem.release as rel
+    import javmem.application.operations.release as rel
 
     data, built, park = tmp_path / "data", tmp_path / "built", tmp_path / "parked"
     for folder, text in ((data / "ledger", "新的"), (park / "ledger", "旧的")):
@@ -297,7 +297,7 @@ def test_an_error_after_the_moves_still_says_the_swap_happened(stocked: World, t
                                                                monkeypatch: pytest.MonkeyPatch) -> None:
     """外-2（第三轮审阅）：六样都挪完以后写 logs/release.json 出错（盘满）：照样写 --json，挪进来、挪出去的都在，退出码 5、
     说挪完了，不能看着像什么都没换。"""
-    import javmem.release as rel
+    import javmem.application.operations.release as rel
 
     snapshot, built = built_from(tmp_path)
     one = tmp_path / "record.json"
@@ -320,7 +320,7 @@ def test_an_error_after_the_moves_still_says_the_swap_happened(stocked: World, t
 def test_a_graph_handover_error_after_the_moves_is_reported_and_the_record_still_written(
         stocked: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """外-2：挪完以后给新账本接主图出错：这个库不算接上（查询照旧不走图），说出来；记一笔照样写。"""
-    import javmem.graph.sync as sync
+    import javmem.application.graph.sync as sync
 
     stocked.execute("UPDATE graph_state SET enabled = 1, marker_id = 'marker-1' WHERE id = 1")
     snapshot, built = built_from(tmp_path)
@@ -344,7 +344,7 @@ def test_a_full_disk_after_the_moves_still_says_the_swap_happened(stocked: World
                                                                   capsys: pytest.CaptureFixture[str]) -> None:
     """新C（第四轮审阅）：盘满，挪完以后 logs/release.json、--json 都写不进去：退出码 5（不是 2），屏幕上说挪完了、挪了哪几样
     （正式库的 release.py 再照目录认一遍换没换）。"""
-    import javmem.release as rel
+    import javmem.application.operations.release as rel
 
     snapshot, built = built_from(tmp_path)
     one = tmp_path / "record.json"
@@ -522,7 +522,7 @@ def test_a_ledger_created_in_the_swap_gap_is_moved_aside(stocked: World, tmp_pat
     """M1：刚把账本挪出去，正好有人跑了一个会建账本的命令（init）：挪进来以前把那个新建的挪到 --park 底下，照样换好。"""
     import time
 
-    import javmem.release as rel
+    import javmem.application.operations.release as rel
 
     snapshot, built = built_from(tmp_path)
     data = stocked.data.resolve()
@@ -557,7 +557,7 @@ def test_swap_without_the_graph_leaves_the_marker_alone(stocked: World, tmp_path
 
 def test_watch_items_survive_an_unreadable_query_log(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """L13：盯着的时候问答日志读不了（锁、读写出错）：说一句，不让整个巡检崩；一轮出了新的退出码那一条照报。"""
-    import javmem.query.qalog as qalog
+    import javmem.application.query.qalog as qalog
 
     settings = replace(world.settings, clock=lambda: NOW)
     logs = world.data / "logs"
@@ -577,7 +577,7 @@ def test_watch_items_survive_an_unreadable_query_log(world: World, monkeypatch: 
 def test_restore_check_skips_comparing_release_drop_but_not_release_watch() -> None:
     """合 dev 79f7558 以后（H3.5 的几张单子）：release_drop 照问答日志、一轮的状态算，两样不拿收件锁就往后写，恢复核对不比；
     release_watch 照 logs/release.json 和钟算，照比。两种都没有编号，--ack 本来就标不了。"""
-    from javmem.backup import PATROL_NOT_COMPARED
+    from javmem.application.operations.backup import PATROL_NOT_COMPARED
 
     assert "release_drop" in PATROL_NOT_COMPARED and "release_watch" not in PATROL_NOT_COMPARED
 
@@ -690,10 +690,12 @@ def test_old_log_lines_without_a_degraded_list_count_as_neither(world: World) ->
 
 def test_the_names_the_vector_share_goes_by_are_the_ones_the_query_tools_write() -> None:
     """release 不为两个名字载查询那一大摊，自己抄了一份：跟查询写进日志的对不上，分母一回都数不着，向量那一路坏了也报不出来。"""
-    from javmem import release
-    from javmem.query import tools
+    from javmem.application.operations import release
+    from javmem.application.query import execution, search
 
-    assert (release.SEARCH_TOOL, release.GRAPH_MISSED) == (tools.MEMORY_SEARCH, tools.GRAPH)
+    assert (release.SEARCH_TOOL, release.RAW_TOOL, release.GRAPH_MISSED) == (
+        execution.MEMORY_SEARCH, execution.RAW_SEARCH, search.GRAPH
+    )
 
 
 def test_raw_search_misses_are_not_counted_as_empty(world: World) -> None:

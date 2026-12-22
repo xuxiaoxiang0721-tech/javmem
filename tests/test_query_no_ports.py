@@ -1,10 +1,10 @@
 """查询服务不开端口（U3，docs/security.md“查询服务和身份”）：`javmem serve` 只走 stdio。
 
 身份靠部署（JAVMEM_CALLER 写在 Bot 的 MCP 配置里），没有网络上的鉴权，所以查询服务一定不能自己听端口：
-javmem.query 下面的模块里不许出现开端口、起网络服务的写法；`javmem serve` 只交给 serve_stdio。
+javmem.application.query 下面的模块里不许出现开端口、起网络服务的写法；`javmem serve` 只交给 serve_stdio。
 以后真要开 HTTP，得先加鉴权、改这里和 docs/security.md，不能悄悄开。
 
-常驻查询程序（javmem.query.service，主人 12-13 点的做法）是照这条走的那一个例外：先加了认身份的那一关（钥匙、Host 只认本机、
+常驻查询程序（javmem.application.query.service，主人 12-13 点的做法）是照这条走的那一个例外：先加了认身份的那一关（钥匙、Host 只认本机、
 不答浏览器、认进程链），再改这里和 docs/security.md。放过的只有它一个文件、只有它要的那两样 import；另外钉着它只开在 127.0.0.1
 （0.0.0.0、::、局域网地址都不行）。别的查询模块照旧一样都不许有，`javmem serve` 照旧只走 stdio。
 """
@@ -15,12 +15,14 @@ import inspect
 import ipaddress
 import re
 import socket
+import subprocess
+import sys
 import types
 from pathlib import Path
 
-from javmem import cli
+from javmem.interfaces.query import commands as cli
 
-QUERY = Path(__file__).resolve().parents[1] / "src" / "javmem" / "query"
+QUERY = Path(__file__).resolve().parents[1] / "src" / "javmem" / "application" / "query"
 # 开端口、起网络服务的写法：这几样一个都不许有
 FORBIDDEN = re.compile(
     r"^\s*(?:import|from)\s+(?:socket|socketserver|http\.server|asyncio\.(?:base_events|streams)|aiohttp|uvicorn|"
@@ -48,7 +50,7 @@ def _allowed(path: Path, text: str, match: re.Match[str]) -> bool:
 
 def test_the_query_modules_never_open_a_port() -> None:
     found = []
-    for path in sorted(QUERY.glob("*.py")):
+    for path in sorted([*QUERY.glob("*.py"), *(QUERY.parents[1] / "interfaces" / "query").glob("*.py")]):
         text = path.read_text(encoding="utf-8")
         found += [f"{path.name}:{text.count(chr(10), 0, match.start()) + 1}" for match in FORBIDDEN.finditer(text)
                   if not _allowed(path, text, match)]
@@ -59,7 +61,7 @@ def test_the_query_modules_never_open_a_port() -> None:
 def test_the_one_exception_listens_only_on_this_machine() -> None:
     """常驻查询程序起服务只有 make_server 这一处，绑的是 127.0.0.1：0.0.0.0、::、局域网地址都不行，也不是 IPv6 的口。
     真起一个（口给 0，系统随便给一个）看它绑在哪。"""
-    from javmem.query import service
+    from javmem.application.query import service
 
     text = (QUERY / EXCEPTION).read_text(encoding="utf-8")
     assert text.count("_Server((") == 1 and '_Server(("127.0.0.1", ' in inspect.getsource(service.make_server)
@@ -92,3 +94,20 @@ def test_the_check_would_catch_a_server() -> None:
     second = service_text + "\n\ndef other():\n    return ThreadingHTTPServer((\"\", 8080), _Handler)\n"
     found = [match for match in FORBIDDEN.finditer(second) if not _allowed(QUERY / EXCEPTION, second, match)]
     assert found, "service.py 里另起一个服务要认得出"
+
+
+def test_serve_can_start_without_the_processing_pipeline() -> None:
+    """客户端须能独立启动查询服务，写入和评测组件不参与协议初始化。"""
+    command = """
+import sys
+for name in ("javmem.application.extraction", "javmem.application.governance",
+             "javmem.infrastructure.models", "javmem.evaluation"):
+    sys.modules[name] = None
+from javmem.interfaces.commands.cli import main
+raise SystemExit(main(["serve"]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8", "-c", command], input=b"", capture_output=True, timeout=60, check=False
+    )
+    assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
+    assert not result.stdout

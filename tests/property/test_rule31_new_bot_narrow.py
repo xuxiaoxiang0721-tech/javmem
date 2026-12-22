@@ -3,7 +3,7 @@
 随机一份现有配置（编的）：几个区，每个区零到两个来源（能带的敏感标记、转换规则整包打的标记随机），同名身份随机（只看自己的区、
 看得宽、带标记、全看、测试库的，或者没有），Bot 名单一个区一条。再随机来一个新 Bot：流的编号（新的、撞已登记的、撞已有规则前缀的）、
 Bot 的名字（新的、和名单里的显示名一样的、带引号的）、随机带 --zone、--same-as。先只打出来拿指纹，再 --yes --confirm 指纹。
-对照（照 javmem.newbot 开头写的规矩，配置都照 YAML 读）：
+对照（照 javmem.application.operations.newbot 开头写的规矩，配置都照 YAML 读）：
 
 - a：退出码只有 0、2。报 2 的：四份配置一字节不差，不留拷贝。成了的：原来的身份一个都没变；新来源进的区不是 general，登记成
   正式库；新 Bot 用的身份（和区同名）看得到这个区、看得到新规则整包打的标记；没写 --same-as 的，这个身份只看这个区和 general、
@@ -36,8 +36,8 @@ from hypothesis import strategies as st
 from props_world import tier
 from test_newbot import FINGERPRINT, Configs, write_configs
 
-from javmem.cli import main
-from javmem.newbot import note_pending
+from javmem.application.operations.newbot import note_pending
+from javmem.interfaces.commands.cli import main
 
 ZONES = ("business", "finance", "garden", "harbor")
 MARKS = ("money", "health")

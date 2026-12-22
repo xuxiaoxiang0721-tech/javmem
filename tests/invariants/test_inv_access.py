@@ -25,9 +25,9 @@ from pathlib import Path
 import pytest
 from inv_scope import FULL
 
-from javmem import access
-from javmem.access import Identity, UnknownIdentity
-from javmem.config import ENV_ACCESS_FILE, ENV_CALLER, LIBRARY_NAMES, Settings
+from javmem.domain.governance import access
+from javmem.domain.governance.access import Identity, UnknownIdentity
+from javmem.shared.runtime.config import ENV_ACCESS_FILE, ENV_CALLER, LIBRARY_NAMES, Settings
 
 PARTITIONS = ("a", "b", "c")
 TAGS = ("s", "t", "private")

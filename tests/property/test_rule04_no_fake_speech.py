@@ -14,11 +14,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from helpers import build_packet
 from hypothesis import given
 from hypothesis import strategies as st
 from props_world import BOT, Packet, desk, talk, tier
-
-from helpers import build_packet
 
 MARK = "Zelkova 9 号"
 

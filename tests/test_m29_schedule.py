@@ -24,12 +24,12 @@ from helpers import SHANGHAI, World
 from test_schedule import USER, FakeScheduler, files, fixed, install, other_task, plan_text, write_plan  # noqa: F401
 from test_schedule import run_args as task_args
 
-from javmem.config import ConfigError, Settings
-from javmem.schedule import cli as schedule_cli
-from javmem.schedule import runlog
-from javmem.schedule.plan import EXAMPLE, parse_plan
-from javmem.schedule.status import describe, gather
-from javmem.schedule.windows import HAS_NOT_RUN, RUNNING, TASK_NS, OsTask, _duration, source_for
+from javmem.application.operations.schedule import runlog
+from javmem.application.operations.schedule.plan import EXAMPLE, parse_plan
+from javmem.application.operations.schedule.status import describe, gather
+from javmem.application.operations.schedule.windows import HAS_NOT_RUN, RUNNING, TASK_NS, OsTask, _duration, source_for
+from javmem.interfaces.operations import schedule_cli as schedule_cli
+from javmem.shared.runtime.config import ConfigError, Settings
 
 NS = {"t": TASK_NS}
 OLD = time.time() - 200 * 86400
@@ -232,7 +232,7 @@ def test_m4_gave_up_busy_says_how_many_tries_and_how_long(tmp_path: Path, fixed:
 
 def test_query_service_exit_3_is_said_as_not_started_not_yielded(tmp_path: Path, fixed: Path) -> None:
     """12-18 重启后常驻查询程序口开不了、退出码 3，status 说成“让开了：一直有别的拿着锁”，把人带偏。常驻查询程序的 3 是它自己
-    起不来（javmem.query.service.main）：照实说起不来、口开不了，叫人看它的日志；不说让开、不说锁，也不说启动脚本没起来。
+    起不来（javmem.application.query.service.main）：照实说起不来、口开不了，叫人看它的日志；不说让开、不说锁，也不说启动脚本没起来。
     别的那几条的 3 照旧说让开了（上面两条钉着）。"""
     log_dir = tmp_path / "sched"
     _record(log_dir, installed_at="2031-03-01T12:00:00+08:00", user=USER, source=MINE, tasks=[{
@@ -370,8 +370,8 @@ def test_m3_plan_lets_round_wait_out_a_backup_and_backup_wait_out_a_round(files:
 
 
 def test_m3_backup_wait_default_is_the_same_as_backups_own() -> None:
-    from javmem.backup import DEFAULT_WAIT
-    from javmem.schedule import plan
+    from javmem.application.operations.backup import DEFAULT_WAIT
+    from javmem.application.operations.schedule import plan
 
     assert getattr(plan, "DEFAULT_BACKUP_WAIT_SECONDS", None) == DEFAULT_WAIT  # 单子照它算备份要等过一整轮的时间
 
@@ -461,7 +461,7 @@ def test_m3_still_retrying_is_not_called_stuck(tmp_path: Path, fixed: Path) -> N
 
 def test_m2_same_name_from_an_unknown_javmem_says_where_its_logs_are(world: World, tmp_path: Path,
                                                                     files: dict[str, Path], fixed: Path) -> None:
-    arguments = ('-X utf8 -m javmem.schedule.quiet --log x -- powershell.exe -File Q:\\run.ps1 schedule run --name round '
+    arguments = ('-X utf8 -m javmem.interfaces.operations.quiet --log x -- powershell.exe -File Q:\\run.ps1 schedule run --name round '
                  '--log-dir "Q:\\old place\\data\\logs\\schedule" --keep-days 180 -- cycle')
     fake = FakeScheduler(_foreign("round", arguments))
     code, said = install(world.settings, write_plan(tmp_path, plan_text(files, tasks=TWO)), fake, "--yes")

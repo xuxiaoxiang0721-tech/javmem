@@ -19,12 +19,12 @@ from share_world import BOOKS, DESK, SHARE_PACKET_ID, build, extract, fact_of
 from test_share_fact import ask, ids, share
 from test_write import write
 
-from javmem import share as sharing
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.decisions import export_decisions, import_decisions
-from javmem.query.tools import memory_search
-from javmem.withdraw import export_records, withdraw
+from javmem.application.governance import share as sharing
+from javmem.application.governance.decisions import export_decisions, import_decisions
+from javmem.application.governance.withdraw import export_records, withdraw
+from javmem.application.query.tools import memory_search
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 DESK_ID = "2026-12-08_2330_desk-bot"
 

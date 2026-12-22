@@ -20,9 +20,9 @@ from pathlib import Path
 
 import pytest
 
-from javmem.graph.dirty import install_triggers
-from javmem.graph.sync import expected_lines
-from javmem.ledger import transaction
+from javmem.application.graph.sync import expected_lines
+from javmem.infrastructure.graph.dirty import install_triggers
+from javmem.infrastructure.storage.ledger import transaction
 
 # 这里改不了的，和为什么。编号：代码不改编号（换编号是删了再加，删、加都有触发器）；改编号时触发器照样去记（记的那一行
 # 找不到新编号对应的东西，graph_dirty 不许空，报错），不算没记。别的：外键、CHECK 挡着、小世界里没有能换成的值，或者没有那种行

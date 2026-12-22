@@ -20,12 +20,12 @@ from test_merging import (  # noqa: F401
 )
 from test_write import day_packet
 
-from javmem.cli import main
-from javmem.config import Settings
-from javmem.entities import find_proposals
-from javmem.ledger import open_ledger
-from javmem.pipeline.merge import entity_id_of, name_key
-from javmem.zh import lexicon as lex
+from javmem.application.governance.entities import find_proposals
+from javmem.domain.extraction.merge import entity_id_of, name_key
+from javmem.domain.language import lexicon as lex
+from javmem.infrastructure.storage.ledger import open_ledger
+from javmem.interfaces.commands.cli import main
+from javmem.shared.runtime.config import Settings
 
 NO_GROUP = LEXICON_TEXT.replace("  - type: 人\n    names: [柏庭舟, 柏廷舟]\n", "")
 

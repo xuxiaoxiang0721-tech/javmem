@@ -18,7 +18,7 @@ from officegen import make_docx, make_encrypted_office, make_ole2, make_xls, mak
 from pdfgen import make_pdf
 from test_attachments import PATTERNS
 
-from javmem import attachments as reader
+from javmem.infrastructure.intake import attachments as reader
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

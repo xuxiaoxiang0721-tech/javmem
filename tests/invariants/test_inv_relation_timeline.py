@@ -34,7 +34,12 @@ from datetime import date, timedelta
 import pytest
 from inv_scope import FULL
 
-from javmem.pipeline.merge import RelationClaimView, date_bounds, relation_timeline, summarize_segment  # 走一遍那一个纯函数
+from javmem.domain.extraction.merge import (  # 走一遍那一个纯函数
+    RelationClaimView,
+    date_bounds,
+    relation_timeline,
+    summarize_segment,
+)
 
 D0 = date(2031, 3, 1)
 SAID = (10, 20, 30)

@@ -36,7 +36,7 @@ from inv_scope import FULL
 from test_inv_intake_powercut import MOMENT, PowerCut, counted
 from test_write import day_packet
 
-from javmem.cli import main
+from javmem.interfaces.commands.cli import main
 
 DAYS = ("2031-03-07", "2031-03-08", "2031-03-09", "2031-03-10") if FULL else ("2031-03-07", "2031-03-08")  # 平时两包
 
@@ -236,8 +236,8 @@ def test_cycle_exit_codes(world: World, monkeypatch: pytest.MonkeyPatch) -> None
     """忙了隔一会儿再试的那一等换成不等（cycle.pause 的说明叫测试这么换），退出码照最后那一回的算。"""
     import test_cycle
 
-    from javmem import cycle
-    from javmem.cycle import run_cycle
+    from javmem.application.operations import cycle
+    from javmem.application.operations.cycle import run_cycle
 
     waits: list[float] = []
     monkeypatch.setattr(cycle, "pause", waits.append)
